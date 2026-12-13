@@ -1,0 +1,380 @@
+/* Centralized H&B Fashion Animations & Micro-interactions */
+
+@keyframes hbFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes hbFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes hbCardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(22px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes hbScaleIn {
+    from {
+        opacity: 0;
+        transform: scale(0.88);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Reusable Animation Utility Classes */
+.hb-fade-in {
+    animation: hbFadeIn 0.45s ease backwards;
+}
+
+.hb-fade-up {
+    animation: hbFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.hb-card-enter {
+    animation: hbCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.hb-scale-in {
+    animation: hbScaleIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.hb-delay-1 {
+    animation-delay: 0.08s;
+}
+
+.hb-delay-2 {
+    animation-delay: 0.16s;
+}
+
+.hb-delay-3 {
+    animation-delay: 0.24s;
+}
+
+.hb-delay-4 {
+    animation-delay: 0.32s;
+}
+
+/* Header Navigation & Icon Micro-interactions (no header flicker on route change) */
+.navbar a {
+    position: relative;
+}
+
+.navbar a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -5px;
+    width: 100%;
+    height: 2px;
+    background: #b18a55;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.navbar a:hover::after,
+.navbar a.active::after {
+    transform: scaleX(1);
+}
+
+.header-icons svg:hover,
+.cart-icon:hover {
+    transform: translateY(-1px) scale(1.06);
+}
+
+.cart-icon,
+.signup-btn {
+    transition: transform 0.22s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.signup-btn:hover {
+    transform: translateY(-1px);
+}
+
+/* Hero Banners & Staggered Hero Content */
+.hero-section,
+.men-hero,
+.women-hero,
+.accessories-hero,
+.shoes-hero,
+.contact-hero {
+    animation: hbFadeIn 0.45s ease backwards;
+}
+
+.hero-content > *,
+.men-hero-content > *,
+.women-hero-content > *,
+.accessories-hero-content > *,
+.shoes-hero-content > *,
+.contact-hero > * {
+    animation: hbFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.hero-content > *:nth-child(1),
+.men-hero-content > *:nth-child(1),
+.women-hero-content > *:nth-child(1),
+.accessories-hero-content > *:nth-child(1),
+.shoes-hero-content > *:nth-child(1),
+.contact-hero > *:nth-child(1) {
+    animation-delay: 0.05s;
+}
+
+.hero-content > *:nth-child(2),
+.men-hero-content > *:nth-child(2),
+.women-hero-content > *:nth-child(2),
+.accessories-hero-content > *:nth-child(2),
+.shoes-hero-content > *:nth-child(2),
+.contact-hero > *:nth-child(2) {
+    animation-delay: 0.13s;
+}
+
+.hero-content > *:nth-child(3),
+.men-hero-content > *:nth-child(3),
+.women-hero-content > *:nth-child(3),
+.accessories-hero-content > *:nth-child(3),
+.shoes-hero-content > *:nth-child(3),
+.contact-hero > *:nth-child(3) {
+    animation-delay: 0.21s;
+}
+
+.hero-content > *:nth-child(4),
+.men-hero-content > *:nth-child(4),
+.women-hero-content > *:nth-child(4),
+.accessories-hero-content > *:nth-child(4),
+.shoes-hero-content > *:nth-child(4) {
+    animation-delay: 0.28s;
+}
+
+.hero-content > *:nth-child(5),
+.men-hero-content > *:nth-child(5),
+.women-hero-content > *:nth-child(5),
+.accessories-hero-content > *:nth-child(5),
+.shoes-hero-content > *:nth-child(5) {
+    animation-delay: 0.35s;
+}
+
+/* Section Headings & Filter Controls */
+.section-heading,
+.men-categories,
+.women-categories,
+.accessories-heading,
+.accessories-filter-buttons,
+.shoes-categories,
+.men-products-heading,
+.women-products-heading,
+.shoes-products-heading {
+    animation: hbFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: 0.1s;
+}
+
+.men-filter-buttons button,
+.women-filter-buttons button,
+.accessories-filter-buttons button,
+.shoes-filter-buttons button {
+    transition: transform 0.22s ease, background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.men-filter-buttons button:hover,
+.women-filter-buttons button:hover,
+.accessories-filter-buttons button:hover,
+.shoes-filter-buttons button:hover {
+    transform: translateY(-2px);
+}
+
+.men-filter-buttons button:active,
+.women-filter-buttons button:active,
+.accessories-filter-buttons button:active,
+.shoes-filter-buttons button:active {
+    transform: scale(0.97);
+}
+
+/* Category Cards & Product Cards */
+.category-card,
+.product-card {
+    animation: hbFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.category-card:nth-child(1),
+.product-card:nth-child(1) { animation-delay: 0.04s; }
+.category-card:nth-child(2),
+.product-card:nth-child(2) { animation-delay: 0.09s; }
+.category-card:nth-child(3),
+.product-card:nth-child(3) { animation-delay: 0.14s; }
+.category-card:nth-child(4),
+.product-card:nth-child(4) { animation-delay: 0.19s; }
+.product-card:nth-child(5) { animation-delay: 0.23s; }
+.product-card:nth-child(6) { animation-delay: 0.27s; }
+.product-card:nth-child(7) { animation-delay: 0.31s; }
+.product-card:nth-child(8) { animation-delay: 0.35s; }
+
+/* Consistent Hover Lift for Primary Action Buttons (preserving existing colors) */
+.hero-content button:hover,
+.men-hero-content button:hover,
+.women-hero-content button:hover,
+.accessories-hero-content button:hover,
+.shoes-hero-content button:hover,
+.product-info button:hover,
+.product-details-add-btn:hover,
+.product-details-cart-link:hover,
+.product-not-found-link:hover,
+.contact-form-box button:hover,
+.checkout-form button:hover,
+.cart-total button:hover,
+.success-page button:hover {
+    transform: translateY(-2px);
+}
+
+.hero-content button:active,
+.men-hero-content button:active,
+.women-hero-content button:active,
+.accessories-hero-content button:active,
+.shoes-hero-content button:active,
+.product-info button:active,
+.product-details-add-btn:active,
+.contact-form-box button:active,
+.checkout-form button:active,
+.cart-total button:active,
+.success-page button:active {
+    transform: scale(0.98);
+}
+
+/* Product Details Page */
+.product-details-breadcrumb {
+    animation: hbFadeIn 0.4s ease backwards;
+}
+
+.product-details-image {
+    animation: hbCardEnter 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.product-details-image img {
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-details-image:hover img {
+    transform: scale(1.04);
+}
+
+.product-details-info {
+    animation: hbFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: 0.08s;
+}
+
+.product-details-feedback {
+    animation: hbFadeUp 0.3s ease backwards;
+}
+
+.product-not-found {
+    animation: hbCardEnter 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Cart, Checkout & Order Success */
+.cart-page h1,
+.checkout-page h1 {
+    animation: hbFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.cart-item {
+    animation: hbFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.cart-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+}
+
+.cart-total,
+.checkout-form,
+.order-summary {
+    animation: hbFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: 0.1s;
+}
+
+.success-icon {
+    animation: hbScaleIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.success-page h1,
+.success-page p,
+.success-page button {
+    animation: hbFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.success-page h1 { animation-delay: 0.1s; }
+.success-page p { animation-delay: 0.18s; }
+.success-page button { animation-delay: 0.26s; }
+
+/* Contact Page */
+.contact-info {
+    animation: hbFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.contact-info-card {
+    transition: transform 0.25s ease;
+}
+
+.contact-info-card:hover {
+    transform: translateX(4px);
+}
+
+.contact-form-box {
+    animation: hbCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: 0.1s;
+}
+
+/* Footer */
+footer,
+.footer {
+    animation: hbFadeIn 0.5s ease backwards;
+}
+
+/* Accessibility: Respect Reduced Motion Preferences */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        animation-delay: 0ms !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .product-card:hover,
+    .category-card:hover img,
+    .product-card:hover .product-image img,
+    .product-details-image:hover img,
+    .cart-item:hover,
+    .contact-info-card:hover,
+    .login-form input:focus,
+    .signup-form input:focus,
+    .login-form button:hover,
+    .signup-form button:hover {
+        transform: none !important;
+    }
+}

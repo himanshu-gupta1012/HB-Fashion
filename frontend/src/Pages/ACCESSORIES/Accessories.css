@@ -1,0 +1,223 @@
+.accessories-page {
+    padding: 30px 5%;
+    background: #f8f9fb;
+    /* background-color: black; */
+    min-height: 100vh;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 47px;
+}
+
+/* Accessories Hero Banner - Same as Men Page */
+.accessories-hero {
+    width: 100vw;
+    min-height: 550px;
+    box-sizing: border-box;
+
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+
+    background:
+        linear-gradient(
+            rgba(0, 0, 0, 0.45),
+            rgba(0, 0, 0, 0.45)
+        ),
+        url('/images/accessoriesbanner.png');
+
+    background-size: 100% 100%;
+    background-position: center top;
+    background-repeat: no-repeat;
+
+    display: flex;
+    align-items: center;
+
+    padding: 50px 8%;
+    margin-bottom: 40px;
+}
+
+/* Hero Content */
+.accessories-hero-content {
+    color: white;
+    max-width: 600px;
+}
+
+/* Collection Text */
+.accessories-hero-content > p:first-child {
+    display: inline-block;
+    font-size: 13px;
+    letter-spacing: 3px;
+    font-weight: 600;
+    margin-bottom: 18px;
+}
+
+/* Main Heading */
+.accessories-hero-content h1 {
+    font-size: 55px;
+    line-height: 1.15;
+    margin: 15px 0;
+    font-weight: 700;
+    color: white;
+}
+
+/* Golden Heading Text */
+.accessories-hero-content h1 span {
+    color: #c9a77c;
+}
+
+/* Hero Description */
+.accessories-hero-content h3 {
+    font-size: 21px;
+    margin-bottom: 10px;
+    line-height: 1.7;
+}
+
+/* Shop Collection Button */
+.accessories-hero-content button {
+    margin-top: 22px;
+    padding: 13px 25px;
+
+    background: #c9a77c;
+    border: none;
+    cursor: pointer;
+
+    font-weight: 600;
+    color: white;
+    letter-spacing: 1px;
+
+    transition: 0.3s;
+    border-radius: 5px;
+}
+
+.accessories-hero-content button:hover {
+    background: #a88962;
+}
+
+/* Accessories Heading */
+.accessories-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.accessories-heading h2 {
+    font-size: 28px;
+    color: #222;
+    margin-bottom: 8px;
+}
+
+.accessories-heading p {
+    color: #777;
+    font-size: 14px;
+}
+
+.accessories-heading select {
+    padding: 11px 15px;
+    border: 1px solid #ddd;
+    background: white;
+    outline: none;
+}
+
+/* Products Grid */
+.accessories-products {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 25px;
+}
+
+/* Category Filter Buttons */
+.accessories-filter-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 35px;
+}
+
+.accessories-filter-buttons button {
+    padding: 11px 25px;
+    border: 1px solid #d9e2f0;
+    background: white;
+    color: #10264F;
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.accessories-filter-buttons button.active,
+.accessories-filter-buttons button:hover {
+    background: #222;
+    color: white;
+    border-color: #222;
+}
+
+/* Tablet */
+@media (max-width: 1024px) {
+    .accessories-products {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    .accessories-hero {
+        min-height: 360px;
+        padding: 35px 6%;
+
+        background-size: 100% 100%;
+        background-position: center top;
+    }
+
+    .accessories-hero-content h1 {
+        font-size: 44px;
+    }
+
+    .accessories-hero-content h3 {
+        font-size: 20px;
+    }
+
+    .accessories-products {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+    }
+}
+
+/* Small Mobile */
+@media (max-width: 450px) {
+    .accessories-hero {
+        min-height: 360px;
+        padding: 35px 6%;
+    }
+
+    .accessories-hero-content h1 {
+        font-size: 36px;
+    }
+
+    .accessories-hero-content h3 {
+        font-size: 18px;
+        line-height: 1.6;
+    }
+
+    .accessories-products {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .accessories-filter-buttons {
+        gap: 8px;
+    }
+
+    .accessories-filter-buttons button {
+        padding: 9px 15px;
+        font-size: 12px;
+    }
+
+    .accessories-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

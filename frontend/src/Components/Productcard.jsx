@@ -1,0 +1,102 @@
+import './Productcard.css';
+
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { FiHeart } from 'react-icons/fi';
+import { useCart } from '../Context/useCart';
+import { useWishlist } from '../Context/useWishlist';
+import { getStockStatusMeta } from '../utils/productStock';
+
+const Productcard = ({ product }) => {
+    const { addToCart } = useCart();
+    const { isInWishlist, toggleWishlist } = useWishlist();
+    const navigate = useNavigate();
+    const [stockNotice, setStockNotice] = useState('');
+
+    const wishlisted = isInWishlist(product.id);
+    const stockMeta = getStockStatusMeta(product);
+    const isOutOfStock = stockMeta?.available === 0;
+
+    const handleCardClick = () => {
+        navigate(`/product/${product.id}`);
+    };
+
+    const handleAddToCart = (e) => {
+        e.stopPropagation();
+        if (isOutOfStock) return;
+
+        const result = addToCart(product);
+        if (result && result.ok === false) {
+            setStockNotice(result.message || 'Stock limit reached.');
+        } else if (stockNotice) {
+            setStockNotice('');
+        }
+    };
+
+    const handleWishlistToggle = (e) => {
+        e.stopPropagation();
+        toggleWishlist(product);
+    };
+
+    return (
+        <div className="product-card" onClick={handleCardClick}>
+
+            <div className="product-image">
+
+                <button
+                    type="button"
+                    className={`product-wishlist-btn${wishlisted ? ' is-active' : ''}`}
+                    onClick={handleWishlistToggle}
+                    aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+                    aria-pressed={wishlisted}
+                >
+                    <FiHeart aria-hidden="true" />
+                </button>
+
+                <span className="discount">
+                    {product.discount}
+                </span>
+
+                <img src={product.image} alt={product.name} />
+
+            </div>
+
+            <div className="product-info">
+
+                <h3>{product.name}</h3>
+
+                <p>{product.category}</p>
+
+                {stockMeta && (
+                    <span className={`product-stock-badge is-${stockMeta.tone}`}>
+                        {stockMeta.shortLabel}
+                    </span>
+                )}
+
+                <div className="price">
+                    <strong>₹{product.price}</strong>
+                    <del>₹{product.oldPrice}</del>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    disabled={isOutOfStock}
+                    className={isOutOfStock ? 'is-disabled' : ''}
+                >
+                    {isOutOfStock ? 'Out of Stock' : 'Add To Cart'}
+                </button>
+
+                {stockNotice && (
+                    <p className="product-card-stock-notice" role="status">
+                        {stockNotice}
+                    </p>
+                )}
+
+            </div>
+
+        </div>
+    );
+};
+
+export default Productcard;

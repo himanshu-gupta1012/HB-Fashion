@@ -1,0 +1,157 @@
+.footer {
+    width: 100%;
+    background: #181818;
+    color: #d1d5db;
+    padding: 56px 5% 24px;
+    border-top: 3px solid #b18a55;
+}
+
+.footer-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr 1.2fr;
+    gap: 36px;
+    padding-bottom: 36px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.footer-logo {
+    display: inline-block;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #ffffff;
+    text-decoration: none;
+    margin-bottom: 14px;
+}
+
+.footer-logo span {
+    font-size: 12px;
+    letter-spacing: 3px;
+    color: #c9a77c;
+}
+
+.footer-tagline {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #9ca3af;
+    margin-bottom: 20px;
+    max-width: 320px;
+}
+
+.footer-socials {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.footer-socials a {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8f9fb;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    text-decoration: none;
+    transition: background 0.25s ease, color 0.25s ease, transform 0.2s ease;
+}
+
+.footer-socials a:hover {
+    background: #b18a55;
+    color: #ffffff;
+    transform: translateY(-2px);
+}
+
+.footer-column h3 {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+}
+
+.footer-column ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.footer-column a {
+    color: #b8bec8;
+    text-decoration: none;
+    font-size: 14px;
+    transition: color 0.2s ease;
+}
+
+.footer-column a:hover {
+    color: #c9a77c;
+}
+
+.footer-contact-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #b8bec8;
+}
+
+.footer-contact-list svg {
+    flex-shrink: 0;
+    margin-top: 3px;
+    color: #c9a77c;
+    font-size: 15px;
+}
+
+.footer-bottom {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding-top: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: #9ca3af;
+}
+
+.footer-bottom-note {
+    color: #c9a77c;
+    font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+    .footer-container {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px;
+    }
+}
+
+@media (max-width: 560px) {
+    .footer {
+        padding: 42px 5% 22px;
+    }
+
+    .footer-container {
+        grid-template-columns: 1fr;
+        gap: 26px;
+    }
+
+    .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+@media (max-width: 768px) {
+    .footer {
+        padding-bottom: calc(28px + var(--mobile-bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px));
+    }
+}

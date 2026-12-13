@@ -1,0 +1,189 @@
+/* Login Page */
+
+.login-page {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 110px 20px 50px;
+    background-color: #3d2817;
+    background-image:
+        linear-gradient(
+            135deg,
+            rgba(42, 26, 15, 0.72),
+            rgba(110, 78, 46, 0.56)
+        ),
+        url('/images/fashion-banner.jpeg');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    animation: hbFadeIn 0.45s ease backwards;
+}
+
+/* Login Form */
+
+.login-form {
+    width: 100%;
+    max-width: 430px;
+    padding: 42px 36px;
+    background: rgba(255, 252, 247, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(201, 167, 124, 0.38);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(28, 17, 8, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    animation: hbCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.login-form .auth-kicker {
+    display: block;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: #a88962;
+}
+
+/* Heading */
+
+.login-form h1 {
+    font-size: 30px;
+    color: #2b1d12;
+    text-align: center;
+    margin-bottom: 2px;
+}
+
+.login-form p {
+    text-align: center;
+    color: #6f5d4d;
+    font-size: 14px;
+}
+
+/* Input Fields */
+
+.login-form input {
+    width: 100%;
+    padding: 14px 15px;
+    background: #ffffff;
+    color: #222;
+    border: 1px solid #dfd3c3;
+    border-radius: 6px;
+    outline: none;
+    font-size: 15px;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
+}
+
+.login-form input::placeholder {
+    color: #8b7b6b;
+}
+
+.login-form input:hover {
+    border-color: #c9a77c;
+}
+
+.login-form input:focus {
+    border-color: #8c6b45;
+    box-shadow: 0 0 0 3px rgba(201, 167, 124, 0.24);
+    transform: translateY(-1px);
+}
+
+/* Login Button (existing colors preserved) */
+
+.login-form button {
+    width: 100%;
+    padding: 14px;
+    background: #222;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s ease, transform 0.22s ease, box-shadow 0.25s ease;
+}
+
+.login-form button:hover {
+    background: #a88962;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(34, 20, 10, 0.18);
+}
+
+.login-form button:active {
+    transform: scale(0.98);
+}
+
+/* Signup Link */
+
+.login-form a {
+    color: #a88962;
+    text-decoration: none;
+    font-weight: 600;
+    transition: color 0.2s ease;
+}
+
+.login-form a:hover {
+    color: #8c6b45;
+    text-decoration: underline;
+}
+
+/* Google Login Divider & Wrapper */
+
+.google-login-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.google-login-section.is-loading {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #8b7b6b;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e5d9c8;
+}
+
+.google-btn-wrapper {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+    .login-page {
+        padding: 100px 18px calc(40px + var(--mobile-bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (max-width: 480px) {
+    .login-page {
+        padding: 95px 14px calc(32px + var(--mobile-bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .login-form {
+        padding: 30px 22px;
+    }
+
+    .login-form h1 {
+        font-size: 25px;
+    }
+}

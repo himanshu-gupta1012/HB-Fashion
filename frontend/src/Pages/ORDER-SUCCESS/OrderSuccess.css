@@ -1,0 +1,206 @@
+.success-page {
+    min-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 40px 5%;
+    margin-top: 75px;
+}
+
+.success-icon {
+    font-size: 70px;
+    color: #16a34a;
+    margin-bottom: 20px;
+}
+
+.success-page h1 {
+    margin-bottom: 12px;
+}
+
+.success-subtitle {
+    color: #777;
+    margin-bottom: 25px;
+}
+
+.success-order-card {
+    width: 100%;
+    max-width: 780px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 28px;
+    text-align: left;
+    background: #fff;
+}
+
+.success-order-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #eee;
+    margin-bottom: 18px;
+}
+
+.success-label {
+    display: block;
+    font-size: 12px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.success-badges {
+    display: flex;
+    gap: 8px;
+}
+
+.success-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: #f3f4f6;
+    color: #222;
+}
+
+.success-order-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+}
+
+.success-section h3 {
+    font-size: 16px;
+    margin-bottom: 10px;
+}
+
+.success-section p {
+    color: #444;
+    font-size: 14px;
+    margin-bottom: 6px;
+    line-height: 1.4;
+}
+
+.success-line-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    margin-bottom: 8px;
+    color: #333;
+}
+
+.success-section hr {
+    border: none;
+    border-top: 1px solid #eee;
+    margin: 12px 0;
+}
+
+.success-total {
+    margin-top: 8px;
+    font-size: 16px;
+    color: #111;
+}
+
+.success-page button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 13px 25px;
+    background: #222;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.success-page button:hover {
+    background: #b18a55;
+}
+
+.success-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.success-page .success-secondary-btn {
+    background: #ffffff;
+    color: #222;
+    border: 1.5px solid #222;
+}
+
+.success-page .success-secondary-btn:hover {
+    background: #b18a55;
+    color: #ffffff;
+    border-color: #b18a55;
+}
+
+.success-state-card {
+    width: 100%;
+    max-width: 560px;
+    background: #ffffff;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    padding: 40px 28px;
+    text-align: center;
+}
+
+.success-state-card h1 {
+    font-size: 26px;
+}
+
+.success-state-card .success-subtitle {
+    margin-bottom: 24px;
+}
+
+.success-state-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    background: #f5efe6;
+    color: #a88962;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+}
+
+.success-state-icon.is-error {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.success-spinner {
+    width: 42px;
+    height: 42px;
+    margin: 0 auto 18px;
+    border: 3.5px solid #e5e7eb;
+    border-top-color: #222;
+    border-radius: 50%;
+    animation: orderSuccessSpin 0.8s linear infinite;
+}
+
+@keyframes orderSuccessSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 768px) {
+    .success-order-grid {
+        grid-template-columns: 1fr;
+    }
+}

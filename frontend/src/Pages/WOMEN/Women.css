@@ -1,0 +1,198 @@
+.women-page {
+    width: 100%;
+    color: #222;
+}
+
+/* Women Hero */
+
+.women-hero {
+    width: 100%;
+    min-height: 550px;
+
+    background:
+        linear-gradient(
+        rgba(0, 0, 0, 0.45),
+        rgba(0, 0, 0, 0.45)
+    ),
+        url('/images/women-banner.png');
+
+    background-size: 100% auto;
+    background-position: center top;
+    background-repeat: no-repeat;
+
+    display: flex;
+    align-items: center;
+    padding: 50px 8%;
+    margin-top: 75px;
+}
+
+.women-hero-content {
+    color: white;
+    max-width: 600px;
+}
+
+.women-hero-content > p:first-child {
+    display: inline-block;
+    font-size: 13px;
+    letter-spacing: 3px;
+    font-weight: 600;
+    margin-bottom: 18px;
+}
+
+.women-hero-content h1 {
+    font-size: 55px;
+    line-height: 1.15;
+    margin: 15px 0;
+    font-weight: 700;
+}
+
+.women-hero-content h1 span {
+    color: #c9a77c;
+}
+
+.women-hero-content h3 {
+    font-size: 21px;
+    margin-bottom: 10px;
+    line-height: 1.7;
+}
+
+.women-hero-content button {
+    margin-top: 22px;
+    padding: 13px 25px;
+    background: #c9a77c;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    color: white;
+    letter-spacing: 1px;
+    transition: 0.3s;
+    border-radius: 5px;
+}
+
+.women-hero-content button:hover {
+    background: #a88962;
+}
+
+/* Categories and Filters */
+
+.women-categories {
+    text-align: center;
+    padding: 55px 20px 30px;
+}
+
+.women-subtitle {
+    color: #a88962;
+    letter-spacing: 2px;
+    font-size: 13px;
+}
+
+.women-categories h2 {
+    font-size: 32px;
+    margin: 10px 0 25px;
+}
+
+.women-filter-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.women-filter-buttons button {
+    padding: 11px 25px;
+    border: 1px solid #d9e2f0;
+    background: white;
+    color: #10264F;
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.women-filter-buttons button.active,
+.women-filter-buttons button:hover {
+    background: #222;
+    color: white;
+    border-color: #222;
+}
+
+/* Products */
+
+.women-products-section {
+    padding: 30px 5% 70px;
+}
+
+.women-products-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.women-products-heading h2 {
+    font-size: 25px;
+    margin-bottom: 5px;
+}
+
+.women-products-heading p {
+    color: #777;
+    font-size: 14px;
+}
+
+.women-products-heading select {
+    padding: 11px 15px;
+    border: 1px solid #ddd;
+    background: white;
+    outline: none;
+}
+
+/* Product Grid */
+
+.women-products-container {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 25px;
+}
+
+/* Responsive */
+
+@media (max-width: 1000px) {
+    .women-products-container {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .women-hero {
+        min-height: 360px;
+        padding: 35px 6%;
+        background-size: auto 100%;
+        background-position: center top;
+    }
+
+    .women-hero-content h1 {
+        font-size: 40px;
+    }
+
+    .women-products-container {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+    }
+
+    .women-products-section {
+        padding: 25px 4% 50px;
+    }
+}
+
+@media (max-width: 450px) {
+    .women-products-container {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .women-products-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

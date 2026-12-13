@@ -1,0 +1,98 @@
+.catalog-status-card {
+    width: 100%;
+    max-width: 580px;
+    margin: 24px auto;
+    background: #ffffff;
+    border: 1px solid #eeeeee;
+    border-radius: 12px;
+    padding: 44px 26px;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.catalog-status-card h3 {
+    font-size: 22px;
+    color: #222;
+    margin-bottom: 10px;
+}
+
+.catalog-status-card p {
+    font-size: 15px;
+    color: #666;
+    line-height: 1.6;
+    max-width: 440px;
+    margin: 0 auto 22px;
+}
+
+.catalog-status-icon {
+    width: 62px;
+    height: 62px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: #f5efe6;
+    color: #a88962;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+}
+
+.catalog-status-icon.is-error {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.catalog-status-spinner {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto 16px;
+    border: 3.5px solid #ececec;
+    border-top-color: #b18a55;
+    border-radius: 50%;
+    animation: catalogStatusSpin 0.8s linear infinite;
+}
+
+.catalog-status-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.catalog-status-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 24px;
+    background: #222;
+    color: #ffffff;
+    border: none;
+    border-radius: 5px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.25s ease;
+}
+
+.catalog-status-btn:hover {
+    background: #b18a55;
+}
+
+.catalog-status-btn.is-secondary {
+    background: #ffffff;
+    color: #222;
+    border: 1.5px solid #222;
+}
+
+.catalog-status-btn.is-secondary:hover {
+    background: #b18a55;
+    color: #ffffff;
+    border-color: #b18a55;
+}
+
+@keyframes catalogStatusSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
