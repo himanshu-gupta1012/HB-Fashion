@@ -10,6 +10,11 @@ const DEFAULT_RATE_LIMITS = {
         limit: 60,
         message: 'Too many authentication requests from this IP. Please try again later.'
     },
+    passwordReset: {
+        windowMs: DEFAULT_WINDOW_MS,
+        limit: 15,
+        message: 'Too many password reset requests from this IP. Please try again later.'
+    },
     contact: {
         windowMs: DEFAULT_WINDOW_MS,
         limit: 15,
@@ -154,6 +159,13 @@ const resolveLimiterConfig = (key, overrideConfig, envOverride) => {
 export const createSecurityRateLimiters = (overrides = {}) => ({
     authLimiter: createEndpointRateLimiter(
         resolveLimiterConfig('auth', overrides.auth, process.env.AUTH_RATE_LIMIT_MAX)
+    ),
+    passwordResetLimiter: createEndpointRateLimiter(
+        resolveLimiterConfig(
+            'passwordReset',
+            overrides.passwordReset,
+            process.env.PASSWORD_RESET_RATE_LIMIT_MAX
+        )
     ),
     contactLimiter: createEndpointRateLimiter(
         resolveLimiterConfig('contact', overrides.contact, process.env.CONTACT_RATE_LIMIT_MAX)

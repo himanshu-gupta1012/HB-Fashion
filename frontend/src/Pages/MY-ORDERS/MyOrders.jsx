@@ -278,6 +278,12 @@ const MyOrders = () => {
                                         </div>
                                     </div>
 
+                                    {order.gatewayPaymentId && (
+                                        <p className="order-card-tx-id">
+                                            Transaction ID: <span>{order.gatewayPaymentId}</span>
+                                        </p>
+                                    )}
+
                                     <div className="order-card-footer">
                                         <div className="order-card-footer-actions">
                                             <button

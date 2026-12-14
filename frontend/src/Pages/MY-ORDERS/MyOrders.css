@@ -210,6 +210,28 @@
     color: #991b1b;
 }
 
+.payment-status-pill.tone-refund-pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.payment-status-pill.tone-refunded {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.order-card-tx-id {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+    word-break: break-all;
+}
+
+.order-card-tx-id span {
+    color: #10264F;
+    font-weight: 600;
+}
+
 .order-total-block {
     align-items: flex-end;
     text-align: right;

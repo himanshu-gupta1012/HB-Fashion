@@ -9,7 +9,9 @@ const ORDER_STATUS_META = {
 const PAYMENT_STATUS_META = {
     pending: { label: 'Pending', tone: 'pending' },
     paid: { label: 'Paid', tone: 'paid' },
-    failed: { label: 'Failed', tone: 'failed' }
+    failed: { label: 'Failed', tone: 'failed' },
+    refund_pending: { label: 'Refund Pending', tone: 'refund-pending' },
+    refunded: { label: 'Refunded', tone: 'refunded' }
 };
 
 export const CANCELLABLE_ORDER_STATUSES = ['placed', 'confirmed'];
@@ -37,6 +39,7 @@ export const formatPaymentMethod = (method) => {
     if (typeof method !== 'string') return 'Cash on Delivery';
     const normalized = method.trim().toUpperCase();
     if (normalized === 'COD') return 'Cash on Delivery (COD)';
+    if (normalized === 'RAZORPAY') return 'Online Payment (Razorpay)';
     return normalized;
 };
 

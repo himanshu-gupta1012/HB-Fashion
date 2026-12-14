@@ -18,6 +18,8 @@ import OrderDetails from './Pages/ORDER-DETAILS/OrderDetails';
 import Profile from './Pages/PROFILE/Profile';
 import Login from './Pages/LOGIN/Login';
 import Signup from './Pages/SIGNUP/Signup';
+import ForgotPassword from './Pages/FORGOT-PASSWORD/ForgotPassword';
+import ResetPassword from './Pages/RESET-PASSWORD/ResetPassword';
 import Men from './Pages/MEN/Men';
 import Women from './Pages/WOMEN/Women';
 import Shoes from './Pages/SHOES/Shoes';
@@ -98,6 +100,8 @@ const AppShell = () => {
                         />
                         <Route path="/login" element={<Login />} />
                         <Route path="/signup" element={<Signup />} />
+                        <Route path="/forgot-password" element={<ForgotPassword />} />
+                        <Route path="/reset-password" element={<ResetPassword />} />
                         <Route path="/men" element={<Men />} />
                         <Route path="/women" element={<Women />} />
                         <Route path='/shoes' element={<Shoes/>}/>

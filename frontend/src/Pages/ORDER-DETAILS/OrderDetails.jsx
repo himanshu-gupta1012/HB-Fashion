@@ -289,6 +289,22 @@ const OrderDetails = () => {
                                         {itemCount} {itemCount === 1 ? 'item' : 'items'}
                                     </strong>
                                 </div>
+
+                                {order.gatewayPaymentId && (
+                                    <div className="order-info-cell">
+                                        <span className="order-detail-label">Transaction ID</span>
+                                        <strong className="order-transaction-id">
+                                            {order.gatewayPaymentId}
+                                        </strong>
+                                    </div>
+                                )}
+
+                                {order.paidAt && (
+                                    <div className="order-info-cell">
+                                        <span className="order-detail-label">Paid On</span>
+                                        <strong>{formatOrderDate(order.paidAt)}</strong>
+                                    </div>
+                                )}
                             </div>
 
                             {(isOrderCancellable || cancelFeedback) && (

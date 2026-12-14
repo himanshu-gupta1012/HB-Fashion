@@ -133,6 +133,12 @@ const Login = () => {
                     required
                 />
 
+                <div className="login-forgot-row">
+                    <Link to="/forgot-password" className="login-forgot-link">
+                        Forgot Password?
+                    </Link>
+                </div>
+
                 {error && (
                     <div className="auth-feedback is-error" role="alert" aria-live="assertive">
                         {error}

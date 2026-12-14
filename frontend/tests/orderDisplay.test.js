@@ -23,7 +23,13 @@ describe('My Orders display helpers', () => {
         assert.deepEqual(getPaymentStatusMeta('pending'), { label: 'Pending', tone: 'pending' });
         assert.deepEqual(getPaymentStatusMeta('paid'), { label: 'Paid', tone: 'paid' });
         assert.deepEqual(getPaymentStatusMeta('failed'), { label: 'Failed', tone: 'failed' });
+        assert.deepEqual(getPaymentStatusMeta('refund_pending'), {
+            label: 'Refund Pending',
+            tone: 'refund-pending'
+        });
+        assert.deepEqual(getPaymentStatusMeta('refunded'), { label: 'Refunded', tone: 'refunded' });
         assert.equal(formatPaymentMethod('COD'), 'Cash on Delivery (COD)');
+        assert.equal(formatPaymentMethod('RAZORPAY'), 'Online Payment (Razorpay)');
     });
 
     it('calculates total item count across line items and formats dates safely', () => {

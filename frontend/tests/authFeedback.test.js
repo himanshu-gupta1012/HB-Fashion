@@ -4,9 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+    DEFAULT_FORGOT_PASSWORD_MESSAGE,
     DEFAULT_SIGNUP_SUCCESS_MESSAGE,
     formatAuthErrorMessage,
+    submitForgotPasswordForm,
+    submitResetPasswordForm,
     submitSignupForm,
+    validateForgotPasswordEmail,
+    validateResetPasswordFields,
     validateSignupFields
 } from '../src/utils/authFeedback.js';
 
@@ -131,5 +136,96 @@ describe('Signup UX inline feedback and validation', () => {
 
         assert.match(loginSource, /role="status"/);
         assert.match(loginSource, /role="alert"/);
+    });
+
+    it('validates forgot-password and reset-password forms and preserves accessible UI conventions', async () => {
+        assert.deepEqual(validateForgotPasswordEmail('not-an-email'), {
+            valid: false,
+            message: 'Please enter a valid email address.'
+        });
+        assert.deepEqual(validateForgotPasswordEmail('  user@example.com  '), {
+            valid: true,
+            email: 'user@example.com'
+        });
+
+        let forgotCalled = false;
+        const invalidForgot = await submitForgotPasswordForm({
+            email: '',
+            requestPasswordResetImpl: async () => {
+                forgotCalled = true;
+                return {};
+            }
+        });
+        assert.equal(invalidForgot.ok, false);
+        assert.equal(forgotCalled, false);
+
+        const okForgot = await submitForgotPasswordForm({
+            email: 'user@example.com',
+            requestPasswordResetImpl: async () => ({ success: true })
+        });
+        assert.equal(okForgot.ok, true);
+        assert.equal(okForgot.message, DEFAULT_FORGOT_PASSWORD_MESSAGE);
+
+        assert.equal(
+            validateResetPasswordFields({ token: '', newPassword: 'Password123', confirmPassword: 'Password123' }).valid,
+            false
+        );
+        assert.equal(
+            validateResetPasswordFields({ token: 'tok', newPassword: '123', confirmPassword: '123' }).valid,
+            false
+        );
+        assert.equal(
+            validateResetPasswordFields({ token: 'tok', newPassword: 'Password123', confirmPassword: 'OtherPassword' }).valid,
+            false
+        );
+
+        const okReset = await submitResetPasswordForm({
+            token: 'valid-token',
+            newPassword: 'Password123',
+            confirmPassword: 'Password123',
+            resetPasswordImpl: async (payload) => {
+                assert.equal(payload.token, 'valid-token');
+                return { success: true, message: 'Reset done.' };
+            }
+        });
+        assert.deepEqual(okReset, { ok: true, kind: 'success', message: 'Reset done.' });
+
+        const errReset = await submitResetPasswordForm({
+            token: 'expired-token',
+            newPassword: 'Password123',
+            confirmPassword: 'Password123',
+            resetPasswordImpl: async () => {
+                throw new Error('Reset token is invalid or has expired.');
+            }
+        });
+        assert.equal(errReset.ok, false);
+        assert.equal(errReset.message, 'Reset token is invalid or has expired.');
+
+        const forgotSource = fs.readFileSync(
+            path.join(srcDir, 'Pages/FORGOT-PASSWORD/ForgotPassword.jsx'),
+            'utf8'
+        );
+        const resetSource = fs.readFileSync(
+            path.join(srcDir, 'Pages/RESET-PASSWORD/ResetPassword.jsx'),
+            'utf8'
+        );
+        const loginSource = fs.readFileSync(path.join(srcDir, 'Pages/LOGIN/Login.jsx'), 'utf8');
+        const appSource = fs.readFileSync(path.join(srcDir, 'App.jsx'), 'utf8');
+
+        assert.match(forgotSource, /<label\s+htmlFor="forgot-email"/);
+        assert.match(forgotSource, /id="forgot-email"/);
+        assert.match(forgotSource, /submittingRef\.current/);
+        assert.match(forgotSource, /disabled=\{loading\}/);
+
+        assert.match(resetSource, /<label\s+htmlFor="reset-new-password"/);
+        assert.match(resetSource, /id="reset-new-password"/);
+        assert.match(resetSource, /<label\s+htmlFor="reset-confirm-password"/);
+        assert.match(resetSource, /id="reset-confirm-password"/);
+        assert.match(resetSource, /submittingRef\.current/);
+        assert.match(resetSource, /navigate\('\/reset-password',\s*\{\s*replace:\s*true/);
+
+        assert.match(loginSource, /to="\/forgot-password"/);
+        assert.match(appSource, /path="\/forgot-password"/);
+        assert.match(appSource, /path="\/reset-password"/);
     });
 });

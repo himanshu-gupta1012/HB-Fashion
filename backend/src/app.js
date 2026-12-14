@@ -2,7 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import authRoutes from './routes/authRoutes.js';
+import addressRoutes from './routes/addressRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
 import contactRoutes from './routes/contactRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import {
@@ -58,12 +60,26 @@ export const createApp = (options = {}) => {
         })
     );
 
+    app.post(
+        '/api/payments/webhook',
+        express.raw({ type: 'application/json', limit: '1mb' }),
+        (req, _res, next) => {
+            if (Buffer.isBuffer(req.body)) {
+                req.rawBody = req.body;
+            }
+            next();
+        }
+    );
+
     app.use(express.json({ limit: '1mb' }));
     app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-    const { authLimiter, contactLimiter, ordersLimiter } = createSecurityRateLimiters(
-        options.rateLimits
-    );
+    const {
+        authLimiter,
+        passwordResetLimiter,
+        contactLimiter,
+        ordersLimiter
+    } = createSecurityRateLimiters(options.rateLimits);
 
     app.get('/api/health', (req, res) => {
         res.status(200).json({
@@ -77,8 +93,12 @@ export const createApp = (options = {}) => {
         });
     });
 
+    app.use('/api/auth/forgot-password', passwordResetLimiter);
+    app.use('/api/auth/reset-password', passwordResetLimiter);
     app.use('/api/auth', authLimiter, authRoutes);
+    app.use('/api/addresses', addressRoutes);
     app.use('/api/orders', ordersLimiter, orderRoutes);
+    app.use('/api/payments', ordersLimiter, paymentRoutes);
     app.use('/api/contact', contactLimiter, contactRoutes);
     app.use('/api/products', productRoutes);
 

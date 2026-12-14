@@ -1,15 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../Context/useCart';
 import { useAuth } from '../../Context/useAuth';
 import { INDIAN_STATES, getCitiesByState } from '../../data/indianLocations';
+import { fetchSavedAddresses } from '../../utils/addressApi';
+import {
+    getDefaultOrFirstAddress,
+    mapSavedAddressToCheckoutForm
+} from '../../utils/addressHelpers';
 import { getCartItemKey } from '../../utils/cartHelpers';
-import { submitCheckoutOrder } from '../../utils/checkoutHelpers';
+import {
+    submitCheckoutOrder,
+    submitRazorpayCheckout
+} from '../../utils/checkoutHelpers';
 import { buildOrderSuccessUrl } from '../../utils/orderSuccessHelpers';
 import CustomSelect from '../../Components/CustomSelect';
 import '../CHECKOUT/Checkout.css';
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
+
+const createPaymentIdempotencyKey = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `hb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
 
 const Checkout = () => {
     const { cartItems, totalPrice, syncCartStock, clearCart } = useCart();
@@ -25,9 +40,67 @@ const Checkout = () => {
         state: '',
         pincode: ''
     });
+    const [savedAddresses, setSavedAddresses] = useState([]);
+    const [loadingSavedAddresses, setLoadingSavedAddresses] = useState(Boolean(token));
+    const [selectedAddressId, setSelectedAddressId] = useState('new');
+    const [paymentMethod, setPaymentMethod] = useState('COD');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [stockConflict, setStockConflict] = useState(null);
+
+    const hasEditedAddressRef = useRef(false);
+    const submittingRef = useRef(false);
+    const userRef = useRef(user);
+
+    useEffect(() => {
+        userRef.current = user;
+    }, [user]);
+
+    useEffect(() => {
+        if (!token) {
+            return undefined;
+        }
+
+        const controller = new AbortController();
+
+        const run = async () => {
+            try {
+                const data = await fetchSavedAddresses(token, { signal: controller.signal });
+                if (controller.signal.aborted) return;
+
+                const list = Array.isArray(data?.addresses) ? data.addresses : [];
+                setSavedAddresses(list);
+
+                if (list.length > 0 && !hasEditedAddressRef.current) {
+                    const preferred = getDefaultOrFirstAddress(list);
+                    if (preferred) {
+                        setSelectedAddressId(preferred.id);
+                        setFormData((prev) =>
+                            mapSavedAddressToCheckoutForm(preferred, userRef.current, prev)
+                        );
+                    }
+                }
+            } catch (err) {
+                if (err?.name === 'AbortError' || controller.signal.aborted) {
+                    return;
+                }
+                if (err?.status === 401) {
+                    logout();
+                    clearLoggingOut();
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoadingSavedAddresses(false);
+                }
+            }
+        };
+
+        run();
+
+        return () => {
+            controller.abort();
+        };
+    }, [token, logout, clearLoggingOut]);
 
     const shippingCharge = 0;
     const estimatedTotal = totalPrice + shippingCharge;
@@ -35,6 +108,7 @@ const Checkout = () => {
     const availableCities = getCitiesByState(formData.state);
 
     const handleChange = (e) => {
+        hasEditedAddressRef.current = true;
         setFormData({
             ...formData,
             [e.target.name]: e.target.value
@@ -44,6 +118,7 @@ const Checkout = () => {
     };
 
     const handleStateChange = (e) => {
+        hasEditedAddressRef.current = true;
         setFormData({
             ...formData,
             state: e.target.value,
@@ -53,9 +128,27 @@ const Checkout = () => {
         if (stockConflict) setStockConflict(null);
     };
 
+    const handleSelectSavedAddress = (address) => {
+        if (!address || loading) return;
+        hasEditedAddressRef.current = true;
+        setSelectedAddressId(address.id);
+        setFormData((prev) => mapSavedAddressToCheckoutForm(address, user, prev));
+        if (error) setError('');
+        if (stockConflict) setStockConflict(null);
+    };
+
+    const handleSelectNewAddress = () => {
+        if (loading) return;
+        hasEditedAddressRef.current = true;
+        setSelectedAddressId('new');
+        setFormData((prev) => mapSavedAddressToCheckoutForm(null, user, prev));
+        if (error) setError('');
+        if (stockConflict) setStockConflict(null);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (loading) return;
+        if (loading || submittingRef.current) return;
 
         if (cartItems.length === 0) {
             setError('Your cart is empty! Add items before placing an order.');
@@ -78,7 +171,7 @@ const Checkout = () => {
             return;
         }
 
-        const trimmedPayload = {
+        const basePayload = {
             items: cartItems.map((item) => ({
                 productId: item.id,
                 quantity: item.quantity,
@@ -92,22 +185,38 @@ const Checkout = () => {
                 city: formData.city.trim(),
                 state: formData.state.trim(),
                 pincode: trimmedPincode
-            },
-            paymentMethod: 'COD'
+            }
         };
 
         setError('');
         setStockConflict(null);
+        submittingRef.current = true;
         setLoading(true);
 
         try {
-            const result = await submitCheckoutOrder({
-                cartItems,
-                token,
-                orderPayload: trimmedPayload,
-                syncCartStock,
-                clearCart
-            });
+            const result =
+                paymentMethod === 'RAZORPAY'
+                    ? await submitRazorpayCheckout({
+                          cartItems,
+                          token,
+                          user,
+                          orderPayload: {
+                              ...basePayload,
+                              idempotencyKey: createPaymentIdempotencyKey()
+                          },
+                          syncCartStock,
+                          clearCart
+                      })
+                    : await submitCheckoutOrder({
+                          cartItems,
+                          token,
+                          orderPayload: {
+                              ...basePayload,
+                              paymentMethod: 'COD'
+                          },
+                          syncCartStock,
+                          clearCart
+                      });
 
             if (result.unauthorized) {
                 logout();
@@ -131,6 +240,7 @@ const Checkout = () => {
         } catch (err) {
             setError(err?.message || 'Unable to place order. Please try again.');
         } finally {
+            submittingRef.current = false;
             setLoading(false);
         }
     };
@@ -144,6 +254,91 @@ const Checkout = () => {
 
                 <form className="checkout-form" onSubmit={handleSubmit}>
                     <h2>Shipping Details</h2>
+
+                    {token && loadingSavedAddresses && (
+                        <p className="checkout-saved-loading" role="status" aria-live="polite">
+                            Loading saved addresses...
+                        </p>
+                    )}
+
+                    {token && savedAddresses.length > 0 && (
+                        <div
+                            className="checkout-saved-addresses"
+                            role="region"
+                            aria-label="Saved shipping addresses"
+                        >
+                            <div className="checkout-saved-header">
+                                <h3>Saved Addresses</h3>
+                                <Link to="/profile" className="checkout-manage-addresses-link">
+                                    Manage Addresses
+                                </Link>
+                            </div>
+
+                            <div className="checkout-saved-grid">
+                                {savedAddresses.map((address) => {
+                                    const isSelected = selectedAddressId === address.id;
+                                    return (
+                                        <label
+                                            key={address.id}
+                                            className={`checkout-saved-card${isSelected ? ' is-selected' : ''}`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="savedAddressOption"
+                                                value={address.id}
+                                                checked={isSelected}
+                                                onChange={() => handleSelectSavedAddress(address)}
+                                                disabled={loading}
+                                            />
+                                            <span className="checkout-saved-card-body">
+                                                <span className="checkout-saved-card-badges">
+                                                    <span className="checkout-saved-type-pill">
+                                                        {address.addressType}
+                                                    </span>
+                                                    {address.isDefault && (
+                                                        <span className="checkout-saved-default-pill">
+                                                            Default
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <strong>{address.fullName}</strong>
+                                                <span>
+                                                    {address.addressLine}
+                                                    {address.landmark ? `, ${address.landmark}` : ''}
+                                                </span>
+                                                <span>
+                                                    {address.city}, {address.state} – {address.pincode}
+                                                </span>
+                                                <span className="checkout-saved-phone">
+                                                    Phone: {address.phone}
+                                                </span>
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+
+                                <label
+                                    className={`checkout-saved-card is-new-option${selectedAddressId === 'new' ? ' is-selected' : ''}`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="savedAddressOption"
+                                        value="new"
+                                        checked={selectedAddressId === 'new'}
+                                        onChange={handleSelectNewAddress}
+                                        disabled={loading}
+                                    />
+                                    <span className="checkout-saved-card-body">
+                                        <strong>Use a New Address</strong>
+                                        <span>
+                                            Enter a one-time shipping address below without saving it
+                                            to your profile.
+                                        </span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    )}
 
                     <label htmlFor="checkout-name" className="sr-only">
                         Full Name
@@ -248,10 +443,52 @@ const Checkout = () => {
 
                     <div className="payment-method-box">
                         <h3>Payment Method</h3>
-                        <label className="payment-option">
-                            <input type="radio" name="paymentMethod" value="COD" checked readOnly />
-                            <span>Cash on Delivery (COD)</span>
-                        </label>
+                        <div className="payment-options-list" role="radiogroup" aria-label="Payment method">
+                            <label
+                                className={`payment-option${paymentMethod === 'COD' ? ' is-selected' : ''}`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentMethod"
+                                    value="COD"
+                                    checked={paymentMethod === 'COD'}
+                                    onChange={() => {
+                                        setPaymentMethod('COD');
+                                        if (error) setError('');
+                                    }}
+                                    disabled={loading}
+                                />
+                                <span className="payment-option-copy">
+                                    <strong>Cash on Delivery (COD)</strong>
+                                    <span>Pay with cash when your order is delivered</span>
+                                </span>
+                            </label>
+
+                            <label
+                                className={`payment-option${paymentMethod === 'RAZORPAY' ? ' is-selected' : ''}`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentMethod"
+                                    value="RAZORPAY"
+                                    checked={paymentMethod === 'RAZORPAY'}
+                                    onChange={() => {
+                                        setPaymentMethod('RAZORPAY');
+                                        if (error) setError('');
+                                    }}
+                                    disabled={loading}
+                                />
+                                <span className="payment-option-copy">
+                                    <strong>
+                                        Online Payment (Razorpay){' '}
+                                        <span className="payment-test-badge">Test Mode</span>
+                                    </strong>
+                                    <span>
+                                        Pay securely using Razorpay Test Mode (UPI, Card, Netbanking)
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
                     </div>
 
                     {stockConflict && (
@@ -284,7 +521,13 @@ const Checkout = () => {
                     )}
 
                     <button type="submit" disabled={loading || cartItems.length === 0}>
-                        {loading ? 'Checking Stock & Placing Order...' : 'Place Order'}
+                        {loading
+                            ? paymentMethod === 'RAZORPAY'
+                                ? 'Processing Online Payment...'
+                                : 'Checking Stock & Placing Order...'
+                            : paymentMethod === 'RAZORPAY'
+                              ? `Pay ₹${estimatedTotal} Online`
+                              : 'Place Order'}
                     </button>
                 </form>
 

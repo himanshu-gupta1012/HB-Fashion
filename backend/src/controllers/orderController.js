@@ -2,22 +2,24 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
-import { findCanonicalCityInState, findCanonicalState } from '../data/indianLocations.js';
+import {
+    validateAddressPhone,
+    validateCanonicalIndianLocation,
+    validateIndianPincodeValue
+} from '../utils/addressValidation.js';
 import { verifyIndianPincode } from '../services/pincodeService.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^[0-9+\-\s()]{7,15}$/;
-const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 const MAX_ITEM_QUANTITY = 50;
-const STANDARD_COD_SHIPPING_CHARGE = 0;
+export const STANDARD_COD_SHIPPING_CHARGE = 0;
 
-const generateOrderNumber = () => {
+export const generateOrderNumber = () => {
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const randomPart = crypto.randomBytes(3).toString('hex').toUpperCase();
     return `HB-${datePart}-${randomPart}`;
 };
 
-const formatOrderResponse = (order) => ({
+export const formatOrderResponse = (order) => ({
     id: order._id,
     orderNumber: order.orderNumber,
     items: order.items.map((item) => ({
@@ -44,11 +46,14 @@ const formatOrderResponse = (order) => ({
     totalAmount: order.totalAmount,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
+    gatewayOrderId: order.gatewayOrderId || null,
+    gatewayPaymentId: order.gatewayPaymentId || null,
+    paidAt: order.paidAt || null,
     orderStatus: order.orderStatus,
     createdAt: order.createdAt
 });
 
-const validateShippingAddress = (rawAddress) => {
+export const validateShippingAddress = (rawAddress) => {
     if (!rawAddress || typeof rawAddress !== 'object' || Array.isArray(rawAddress)) {
         return { error: 'Shipping address is required' };
     }
@@ -68,41 +73,28 @@ const validateShippingAddress = (rawAddress) => {
         return { error: 'Please provide a valid email address' };
     }
 
-    const phone = typeof rawAddress.phone === 'string' ? rawAddress.phone.trim() : '';
-    const phoneDigits = phone.replace(/\D/g, '');
-    if (!PHONE_REGEX.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
-        return { error: 'Please provide a valid phone number' };
+    const phoneResult = validateAddressPhone(rawAddress.phone);
+    if (phoneResult.error) {
+        return { error: phoneResult.error };
     }
+    const phone = phoneResult.value;
 
     const address = typeof rawAddress.address === 'string' ? rawAddress.address.trim() : '';
     if (address.length < 5 || address.length > 300) {
         return { error: 'Address must be between 5 and 300 characters' };
     }
 
-    const rawState = typeof rawAddress.state === 'string' ? rawAddress.state.trim() : '';
-    if (!rawState) {
-        return { error: 'State is required' };
+    const locationResult = validateCanonicalIndianLocation(rawAddress.state, rawAddress.city);
+    if (locationResult.error) {
+        return { error: locationResult.error };
     }
+    const { state: canonicalState, city: canonicalCity } = locationResult;
 
-    const canonicalState = findCanonicalState(rawState);
-    if (!canonicalState) {
-        return { error: 'Please select a valid Indian state or union territory' };
+    const pincodeResult = validateIndianPincodeValue(rawAddress.pincode);
+    if (pincodeResult.error) {
+        return { error: pincodeResult.error };
     }
-
-    const rawCity = typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '';
-    if (!rawCity) {
-        return { error: 'City is required' };
-    }
-
-    const canonicalCity = findCanonicalCityInState(canonicalState, rawCity);
-    if (!canonicalCity) {
-        return { error: `Selected city "${rawCity}" is not valid for ${canonicalState}` };
-    }
-
-    const pincode = typeof rawAddress.pincode === 'string' ? rawAddress.pincode.trim() : '';
-    if (!PINCODE_REGEX.test(pincode)) {
-        return { error: 'Please provide a valid 6-digit Indian PIN code (cannot start with 0)' };
-    }
+    const pincode = pincodeResult.value;
 
     return {
         value: {
@@ -117,7 +109,7 @@ const validateShippingAddress = (rawAddress) => {
     };
 };
 
-const buildValidatedOrderItems = async (rawItems) => {
+export const buildValidatedOrderItems = async (rawItems) => {
     if (!Array.isArray(rawItems) || rawItems.length === 0) {
         return { error: 'Your cart is empty. Add at least one item before placing an order.' };
     }
@@ -210,7 +202,7 @@ const buildValidatedOrderItems = async (rawItems) => {
     };
 };
 
-const buildStockConflictPayload = ({ productId, name, requestedQuantity, availableQuantity, isActive }) => {
+export const buildStockConflictPayload = ({ productId, name, requestedQuantity, availableQuantity, isActive }) => {
     if (!isActive) {
         return {
             success: false,
@@ -244,7 +236,7 @@ const buildStockConflictPayload = ({ productId, name, requestedQuantity, availab
     };
 };
 
-const rollbackStockDeductions = async (deductions) => {
+export const rollbackStockDeductions = async (deductions) => {
     if (!Array.isArray(deductions) || deductions.length === 0) return;
 
     for (let i = deductions.length - 1; i >= 0; i -= 1) {
@@ -262,7 +254,7 @@ const rollbackStockDeductions = async (deductions) => {
     }
 };
 
-const deductOrderStockAtomically = async (aggregatedTargets) => {
+export const deductOrderStockAtomically = async (aggregatedTargets) => {
     const appliedDeductions = [];
 
     try {
@@ -561,10 +553,33 @@ export const cancelOrder = async (req, res) => {
             );
         }
 
+        let finalOrder = cancelledOrder;
+        let responseMessage = 'Order cancelled and stock restored successfully.';
+
+        if (
+            cancelledOrder.paymentMethod === 'RAZORPAY' &&
+            cancelledOrder.paymentStatus === 'paid'
+        ) {
+            const refundPendingOrder = await Order.findOneAndUpdate(
+                {
+                    _id: cancelledOrder._id,
+                    paymentMethod: 'RAZORPAY',
+                    paymentStatus: 'paid'
+                },
+                { $set: { paymentStatus: 'refund_pending' } },
+                { new: true }
+            );
+            if (refundPendingOrder) {
+                finalOrder = refundPendingOrder;
+                responseMessage =
+                    'Order cancelled, stock restored, and refund marked as pending.';
+            }
+        }
+
         return res.status(200).json({
             success: true,
-            message: 'Order cancelled and stock restored successfully.',
-            order: formatOrderResponse(cancelledOrder)
+            message: responseMessage,
+            order: formatOrderResponse(finalOrder)
         });
     } catch {
         return res.status(500).json({

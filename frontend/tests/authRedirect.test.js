@@ -54,6 +54,20 @@ describe('Post-login redirect resolution', () => {
         );
         assert.equal(
             resolvePostLoginRedirect({
+                from: { pathname: '/forgot-password' },
+                fromProtectedRoute: true
+            }),
+            '/'
+        );
+        assert.equal(
+            resolvePostLoginRedirect({
+                from: { pathname: '/reset-password' },
+                fromProtectedRoute: true
+            }),
+            '/'
+        );
+        assert.equal(
+            resolvePostLoginRedirect({
                 from: { pathname: '//evil.example.com' },
                 fromProtectedRoute: true
             }),

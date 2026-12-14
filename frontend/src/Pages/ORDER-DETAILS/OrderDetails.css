@@ -179,6 +179,21 @@
     color: #991b1b;
 }
 
+.payment-status-pill.tone-refund-pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.payment-status-pill.tone-refunded {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.order-transaction-id {
+    word-break: break-all;
+    font-size: 13.5px;
+}
+
 .order-section-title {
     display: flex;
     align-items: center;

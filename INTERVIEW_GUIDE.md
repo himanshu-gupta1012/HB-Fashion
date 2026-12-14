@@ -633,6 +633,263 @@ This section documents the non-blocking Signup feedback flow (`frontend/src/util
 - **`ErrorBoundary`** (`getDerivedStateFromError` + `componentDidCatch`) handles **declarative React rendering/lifecycle** errors in descendant components (during render, constructors, and lifecycle methods) that `try/catch` around JSX (`return <ErrorBoundary>...</ErrorBoundary>`) cannot catch because JSX only creates element descriptors while React invokes the child render functions later.
 - In H&B Fashion, both are paired: `try/catch` (and `authFeedback.js` / `orderApi.js` / `useProductCatalog.js`) handles API/event errors inline, while `ErrorBoundary` catches unexpected render crashes.
 
+---
+
+## 26. Profile Edit Flow (Name & Phone — Phase 2 Task 1)
+
+This section documents the authenticated customer profile retrieval and edit flow (`GET /api/auth/me`, `PATCH /api/auth/me`, `authApi.js`, `AuthContext.jsx`, and `Profile.jsx`).
+
+### 1. Backend Protected Profile Endpoints (`backend/src/routes/authRoutes.js`, `authController.js`)
+Both routes are protected by the existing `protect` JWT middleware (`backend/src/middleware/authMiddleware.js`), which verifies the `Authorization: Bearer <token>` header, checks MongoDB readiness, and attaches the authenticated user document to `req.user`:
+1. **`GET /api/auth/me`** (`getMe`):
+   - Identifies the account strictly from `req.user._id` derived from the verified JWT (never from request params or body).
+   - Queries MongoDB `User.findById(req.user._id).select('name email phone authProvider')` and returns `{ success: true, user: { id, name, email, phone, authProvider } }`.
+   - Never exposes `password`, `googleId`, or internal Mongoose fields.
+2. **`PATCH /api/auth/me`** (`updateMe`):
+   - Identifies the account strictly from `req.user._id` (rejecting any `_id`, `id`, or unexpected fields in `req.body`).
+   - **Field Whitelisting (`PROFILE_EDITABLE_FIELDS = new Set(['name', 'phone'])`)**:
+     - Rejects empty payloads (`400`), explicitly rejects `email` modifications (`400 Email address cannot be modified.`), and rejects any unexpected field (`password`, `authProvider`, `googleId`, `role`, `id`, `_id`, etc.) with `400` instead of silently ignoring them.
+   - **Input Validation**:
+     - `name`: required non-empty string, trimmed, `2–80` characters (`validateAndNormalizeName`).
+     - `phone`: string validated via the project's shared phone convention (`PHONE_REGEX = /^[0-9+\-\s()]{7,15}$/` and `7–15` digits via `validateAndNormalizePhone`, allowing empty `''` for accounts without a phone number while rejecting malformed/non-string values).
+   - Updates only `req.user._id` via `User.findByIdAndUpdate(req.user._id, { $set: updates }, { new: true, runValidators: true }).select('name email phone authProvider')` and returns the sanitized user object (`200`).
+
+### 2. Frontend API Integration (`frontend/src/utils/authApi.js`)
+- Refactored `authApi.js` around a single shared `requestAuthApi` fetch wrapper (no duplicate fetch wrappers) that attaches `Authorization: Bearer <token>` and preserves HTTP error status codes:
+  - **`fetchCurrentUser`**: sends `GET /api/auth/me` using the provided token (or `sessionStorage` token fallback) and normalizes the returned user via `buildSafeAuthUser`.
+  - **`updateCurrentUser(payload, tokenOrOptions)`**: sends `PATCH /api/auth/me` with `name` and/or `phone` and returns the sanitized updated user.
+
+### 3. Protected Profile Update Flow & `AuthContext` Synchronization
+```text
+Profile.jsx mounts (ProtectedRoute ensures valid session)
+  │
+  ├─▶ GET /api/auth/me (fetchCurrentUser) -> loads fresh MongoDB profile + syncs AuthContext
+  │
+  ▼ User clicks "Edit Profile"
+Edit Form (name editable, email read-only, phone editable)
+  │  Client-side validation (validateProfileFields) + duplicate-submit guard (submittingRef)
+  │
+  ▼ User clicks "Save Changes"
+PATCH /api/auth/me (updateCurrentUser)
+  ├─ 401 Unauthorized -> logout() + clearLoggingOut() -> ProtectedRoute redirects to /login
+  ├─ 400 / 500 / Network error -> inline role="alert" banner; form stays open to retry
+  └─ 200 OK -> updateUser(updatedUser) in AuthContext
+                 ├─ Updates React `auth.user` state immediately (Header updates live)
+                 ├─ Updates `sessionStorage.getItem('user')` snapshot (refresh preserves changes)
+                 └─ Leaves `sessionStorage.getItem('token')` and `auth.token` untouched
+```
+- `Profile.jsx` preserves existing **My Orders**, **My Wishlist**, **Saved Addresses** notice, and **Logout** functionality, adds accessible `<label htmlFor>` bindings, read-only email attributes (`readOnly`, `aria-readonly="true"`), ARIA live status/alert banners, and `:focus-visible` keyboard focus styles in `Profile.css`.
+
+### 4. Profile Edit Interview Questions & Answers
+- **Q1. Why reject unexpected fields on `PATCH /api/auth/me` instead of only picking `name` and `phone`?**
+  - **Answer:** Explicitly rejecting `email` and unexpected keys (`400`) prevents mass-assignment confusion, gives callers immediate feedback that email/authProvider/password cannot be changed via `/api/auth/me`, and ensures malformed or spoofed client payloads (`id`, `_id`, `role`) fail loudly instead of appearing to succeed.
+- **Q2. How does `Header.jsx` display the updated name immediately after saving on `Profile.jsx` without re-logging in?**
+  - **Answer:** `Profile.jsx` calls `AuthContext.updateUser(updatedUser)` after `PATCH /api/auth/me` succeeds. `updateUser` updates both React state (`setAuth`)—causing subscribed consumers like `Header.jsx` and `Profile.jsx` to re-render immediately—and `sessionStorage.setItem('user', ...)` via `updateStoredUserSnapshot` without touching the stored JWT `token`, so full-page refreshes also restore the updated profile.
+
+---
+
+## 27. Change Password Flow (Phase 2 Task 2)
+
+This section documents the authenticated password change flow (`POST /api/auth/change-password`, `changeCurrentPassword`, and the **Change Password** section in `Profile.jsx`).
+
+### 1. Backend Endpoint (`POST /api/auth/change-password` in `authRoutes.js`, `authController.js`)
+- Protected by `protect` middleware (`authMiddleware.js`), which verifies the Bearer JWT and derives `req.user._id` strictly from the verified token (never from `req.body`).
+- **Field Whitelisting (`CHANGE_PASSWORD_FIELDS`)**:
+  - Accepts only `currentPassword`, `newPassword`, and `confirmPassword`; unexpected fields (such as `id`, `_id`, `userId`, `email`, or `authProvider`) are rejected with HTTP `400`.
+- **Google-Only Account Handling**:
+  - Queries `User.findById(req.user._id).select('+password')`.
+  - If `!user.password` (such as accounts created via Google Sign-In with `authProvider: 'google'`), rejects the request with HTTP `400` (`code: 'PASSWORD_NOT_SET'`, `"This account uses Google Sign-In and does not currently have a password."`) without silently creating a password or altering Google login/account linking.
+  - Local accounts that later linked Google (`authProvider: 'local'` with an existing `password` hash) continue to work normally.
+- **Bcrypt Verification, Validation & Hashing**:
+  1. Requires non-empty string inputs for `currentPassword`, `newPassword`, and `confirmPassword`.
+  2. Enforces existing signup password rules (`newPassword.length >= 6`) and confirms `newPassword === confirmPassword` (`400` on mismatch).
+  3. Verifies `currentPassword` against the stored hash using `bcrypt.compare(currentPassword, user.password)` before checking password reuse, returning HTTP `400` (`"Current password is incorrect."`) on mismatch (reserving `401` strictly for invalid/expired JWT tokens).
+  4. Rejects reusing the existing password (`newPassword === currentPassword` or `bcrypt.compare(newPassword, user.password)`).
+  5. Assigns `user.password = newPassword` and calls `await user.save()`, triggering `User.js`'s `pre('save')` `bcryptjs` hook (`bcrypt.genSalt(10)` + `bcrypt.hash`) before persisting to MongoDB.
+  6. Returns `{ success: true, message: 'Password updated successfully.' }` without ever returning `password` or `user` hash fields.
+
+### 2. Frontend Integration & Security (`authApi.js`, `profileHelpers.js`, `Profile.jsx`)
+```text
+Profile.jsx (Change Password card)
+  │  Google-only account (`authProvider === 'google'`) -> shows informational notice
+  │  Local / password-enabled account -> Current, New, Confirm Password inputs + visibility toggles
+  ▼
+submitChangePassword (profileHelpers.js)
+  │  1. Client-side validation (`validateChangePasswordFields`) + `submittingPasswordRef` guard
+  │  2. `changeCurrentPassword` (`authApi.js`) -> POST /api/auth/change-password
+  ├─ 401 -> `logout()` + `clearLoggingOut()` -> ProtectedRoute redirects to `/login`
+  ├─ 400 / 500 / Network error -> inline `role="alert"` feedback
+  └─ 200 OK -> clears all password inputs & resets visibility toggles; keeps active JWT session
+```
+- Passwords are held only in React component state during form entry, cleared immediately on success, and never stored in `localStorage`, `sessionStorage`, or logs.
+- Existing `AuthContext` JWT session (`token` and `user`) remains intact after a successful password change.
+
+### 3. Security Considerations & Interview Q&A
+- **Q1. Why verify `currentPassword` with `bcrypt.compare` before checking whether `newPassword` matches the stored hash?**
+  - **Answer:** Checking `bcrypt.compare(newPassword, user.password)` before validating `currentPassword` would allow an attacker with a hijacked session to probe whether a guessed `newPassword` equals the user's real password. Verifying `currentPassword` first prevents that oracle.
+- **Q2. Why does wrong `currentPassword` return HTTP `400` instead of `401`?**
+  - **Answer:** Across H&B Fashion's protected pages (`Profile`, `MyOrders`, `OrderDetails`), HTTP `401` signals an invalid or expired JWT and triggers `logout()`. Returning `400` for an incorrect `currentPassword` keeps the user's valid JWT session active so they can correct a typo and retry.
+
+---
+
+## 28. Email Service Foundation (Phase 2 Task 3)
+
+This section documents the reusable backend SMTP email foundation (`backend/src/services/emailService.js`, `backend/src/services/emailTemplates.js`, and `backend/.env.example`) prepared for upcoming features (password reset, order notifications, and contact acknowledgements).
+
+### 1. SMTP Architecture & Environment Configuration (`backend/.env.example`)
+- Configured exclusively via environment variables (no hardcoded credentials and no SMTP connection opened on app startup):
+  - `SMTP_HOST`: SMTP server hostname (e.g., `smtp.example.com`)
+  - `SMTP_PORT`: TCP port (`1..65535`, e.g., `587` STARTTLS or `465` implicit TLS)
+  - `SMTP_SECURE`: `'true'` or `'false'` (defaults to `port === 465` when omitted)
+  - `SMTP_USER` / `SMTP_PASS`: SMTP authentication credentials
+  - `EMAIL_FROM`: Verified sender address (`Name <email@domain>` or `email@domain`)
+- `validateEmailConfig(env)` checks presence, port bounds, boolean `SMTP_SECURE`, and sender email format before any transport is created, reporting only missing/invalid key names and never exposing credential values.
+
+### 2. Nodemailer Transport & Email Service Abstraction (`emailService.js`)
+- **`createEmailTransport({ env, createTransportImpl })`**: Lazily creates a `nodemailer` transport with bounded network timeouts (`connectionTimeout: 10s`, `greetingTimeout: 10s`, `socketTimeout: 15s`) only when sending is invoked.
+- **`sendEmail({ to, subject, text, html }, options)`** and **`createEmailService(defaultOptions)`**:
+  - Validates recipient email addresses (`INVALID_RECIPIENT`), subject (`INVALID_SUBJECT`), and non-empty `text`/`html` body (`INVALID_EMAIL_CONTENT`), rejecting `\r`/`\n` header-injection attempts before touching SMTP.
+  - Wraps `transport.sendMail(...)` in `try/catch` so temporary SMTP outages return normalized `{ success: false, code, message }` objects instead of crashing Express request handlers.
+  - Redacts `SMTP_USER` and `SMTP_PASS` via `sanitizeLogMessage` before logging delivery errors and never logs message bodies or reset tokens.
+
+### 3. Responsive HTML & Plain-Text Templates (`emailTemplates.js`)
+- Decoupled from controllers and ready for future integration:
+  - `buildWelcomeEmailTemplate`
+  - `buildOrderConfirmationEmailTemplate`
+  - `buildOrderCancellationEmailTemplate`
+  - `buildPasswordResetEmailTemplate`
+  - `buildContactAcknowledgementEmailTemplate`
+- Every template returns `{ subject, text, html }` with responsive max-width (`600px`) table layout, plain-text fallback, `escapeHtml` escaping for all user-controlled values, and `sanitizeEmailUrl` (`http:` / `https:` allowlist) for CTA links.
+
+### 4. Testing Strategy (`backend/tests/email.test.js`)
+- All automated tests run offline with mocked `createTransportImpl` / `transport` / `logger` dependencies (never sending real emails):
+  - Missing/invalid SMTP config handling and lazy startup verification (`createApp()` without SMTP env).
+  - Valid SMTP config parsing and mocked `sendMail` delivery.
+  - Graceful `try/catch` handling on SMTP delivery failures with credential/token redaction verified against mock logs and return values.
+  - Recipient/subject/body validation and header-injection blocking.
+  - Responsive HTML markup, plain-text alternatives, and XSS/URL-scheme escaping across all five templates.
+
+---
+
+## 29. Forgot Password & Reset Password Flow (Phase 2 Task 4)
+
+This section documents the secure password recovery flow (`POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `User.js`, `ForgotPassword.jsx`, and `ResetPassword.jsx`).
+
+### 1. Token Generation, SHA-256 Hashing & Expiration (`User.js`, `authController.js`)
+- **Model Fields (`backend/src/models/User.js`)**:
+  - `resetPasswordToken` (`String`, `select: false`, `index: { sparse: true }`)
+  - `resetPasswordExpires` (`Date`, `select: false`)
+  - Keeping both `select: false` ensures `GET /api/auth/me`, `PATCH /api/auth/me`, `login`, `signup`, and `googleLogin` never expose reset metadata.
+- **Why Store a SHA-256 Hash Instead of the Raw Token**:
+  - `forgotPassword` generates 32 cryptographically random bytes via `crypto.randomBytes(32).toString('hex')` (256-bit entropy) and stores **only** `crypto.createHash('sha256').update(rawToken).digest('hex')` with a `15`-minute expiration (`resetPasswordExpires`).
+  - Even if a MongoDB backup or read-only snapshot is exposed, an attacker cannot use the stored SHA-256 digest directly to reset accounts without possessing the raw token sent in the email.
+  - Fast deterministic SHA-256 lookup (`User.findOne({ resetPasswordToken: hashedToken, resetPasswordExpires: { $gt: new Date() } })`) is appropriate here because the input already has 256 bits of CSPRNG entropy (unlike user-chosen passwords, which require slow salted `bcryptjs` hashing).
+
+### 2. Anti-Enumeration, Validated `FRONTEND_URL` & Rate Limiting
+- **Generic Non-Enumerating Response**:
+  - `POST /api/auth/forgot-password` returns the exact same `200` response (`"If an account with that email exists, password reset instructions have been sent."`) whether the email is registered, unregistered, a Google-only account without a local password (`!user.password`), or encounters an SMTP delivery failure (in which case any pending reset token is cleared from MongoDB).
+- **Server-Controlled Reset Link (`FRONTEND_URL`)**:
+  - `resolveValidatedFrontendUrl()` parses `process.env.FRONTEND_URL` (falling back to `CLIENT_URL` origin), enforces `http:` / `https:` with no embedded credentials, and builds `${origin}/reset-password?token=...`. User-supplied redirect URLs or extra fields in `req.body` are rejected (`400`).
+- **Stricter Rate Limiting (`securityMiddleware.js`, `app.js`)**:
+  - Both `/api/auth/forgot-password` and `/api/auth/reset-password` are protected by `passwordResetLimiter` (`15` requests per `15` minutes per IP, returning `429 RATE_LIMIT_EXCEEDED`), layered ahead of `authLimiter`.
+
+### 3. Single-Use Reset & Frontend URL Cleanup (`ResetPassword.jsx`, `ForgotPassword.jsx`)
+- `POST /api/auth/reset-password` hashes the submitted `token` with SHA-256, verifies `resetPasswordExpires > new Date()`, validates `newPassword` (`>= 6` chars) and `confirmPassword` match, saves `user.password` (re-hashing via `User.js` `pre('save')` `bcryptjs` hook), and clears `resetPasswordToken` and `resetPasswordExpires` (`undefined`) so the token cannot be reused.
+- On the frontend, `ForgotPassword.jsx` (`/forgot-password`) and `ResetPassword.jsx` (`/reset-password?token=...`) provide accessible `<label htmlFor>` inputs, password visibility toggles, duplicate-submit guards (`submittingRef`), inline ARIA feedback, and `navigate('/reset-password', { replace: true, state: { resetComplete: true } })` after success to strip `?token=...` from the browser URL and history.
+
+---
+
+## 30. Saved Addresses Management (Phase 2 Task 5)
+
+This section documents the **Saved Addresses Management** feature across the backend (`User.js`, `addressValidation.js`, `addressController.js`, `addressRoutes.js`) and frontend (`addressApi.js`, `addressHelpers.js`, `Profile.jsx`, `Checkout.jsx`).
+
+### 1. Saved Address Data Model (`backend/src/models/User.js`)
+- Embedded subdocument array `addresses: [savedAddressSchema]` inside `User` (`select: false` so auth/profile endpoints never expose or over-fetch address arrays, and zero database migration is required for existing users).
+- Each subdocument stores: `fullName`, `phone`, `addressLine`, optional `landmark`, canonical `city` and `state`, 6-digit Indian `pincode`, `addressType` (`'Home' | 'Work' | 'Other'`), `isDefault` (`Boolean`), and `timestamps` (`_id`, `createdAt`, `updatedAt`).
+- Enforces `MAX_SAVED_ADDRESSES = 10` both at the schema validator level and in `createAddress`.
+
+### 2. Address CRUD APIs & Shared Validation (`addressController.js`, `addressRoutes.js`, `addressValidation.js`)
+- All `/api/addresses` routes run behind `protect` (`authMiddleware.js`):
+  - `GET /api/addresses`: Returns sorted addresses for `req.user._id` (default first, then newest).
+  - `POST /api/addresses`: Validates fields, checks `< 10` limit, verifies `(city, state, pincode)` via shared `addressValidation.js` + `verifyIndianPincode`, creates the address, and returns `201`.
+  - `PATCH /api/addresses/:id`: Validates `ObjectId`, merges/validates fields, re-verifies PIN/location when `pincode`, `city`, or `state` changes, and updates only `req.user._id`'s matching subdocument.
+  - `DELETE /api/addresses/:id`: Validates `ObjectId`, removes the owned subdocument, and reassigns default if the default address was deleted.
+  - `PATCH /api/addresses/:id/default`: Validates `ObjectId` and marks only the target subdocument `isDefault: true`.
+- Shared validators (`validateAddressPhone`, `validateCanonicalIndianLocation`, `validateIndianPincodeValue`) in `addressValidation.js` are reused by both `orderController.js` and `addressController.js` without duplication.
+
+### 3. User Ownership, Mass Assignment Protection & Default Address Consistency
+- Every address operation scopes queries strictly to `req.user._id` and resolves `user.addresses.id(id)` (returning `404` for unknown or other users' IDs, and `400` for malformed `ObjectId`s).
+- `ALLOWED_ADDRESS_FIELDS` whitelisting rejects unexpected fields (`userId`, `_id`, `id`, `role`, etc.) with `400`.
+- **Default Address Rules**:
+  - Adding the first address automatically sets `isDefault: true`.
+  - Only one address can have `isDefault: true` at any time (setting a new default unsets all others).
+  - Deleting the default address automatically promotes a remaining address (`user.addresses[0].isDefault = true`) if any remain.
+
+### 4. Checkout Integration & Order Address Snapshot (`Checkout.jsx`, `Order.js`)
+- When authenticated, `Checkout.jsx` fetches `/api/addresses`, displays selectable saved address cards (`Home`/`Work`/`Other` + `Default` badges), pre-selects the default address via `getDefaultOrFirstAddress`, and populates shipping inputs via `mapSavedAddressToCheckoutForm`.
+- Customers can switch between saved addresses or choose **Use a New Address** to enter a one-time address without automatically saving it to their profile. Guest checkout behavior remains untouched when no token is present.
+- `POST /api/orders` stores an immutable `shippingAddress` snapshot inside the `Order` document, so editing or deleting a saved address later never modifies previously placed orders.
+
+---
+
+## 31. Razorpay Payment Gateway (TEST MODE ONLY)
+
+This section documents the **Razorpay Test Mode** online payment integration alongside Cash on Delivery (COD). **Production/live payment mode (`rzp_live_...`) is NOT configured and is explicitly blocked on the server.**
+
+### 1. Environment Configuration & Test Mode Guardrails
+- **Backend (`backend/.env`)**: `RAZORPAY_KEY_ID` (`rzp_test_...`), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+- **Frontend (`frontend/.env`)**: `VITE_RAZORPAY_KEY_ID` (public Test Key ID only).
+- **Graceful Degradation**: If Razorpay credentials are missing, `POST /api/payments/create-order` returns HTTP `503` (`PAYMENT_GATEWAY_NOT_CONFIGURED`) and `Checkout.jsx` informs the customer that Cash on Delivery (COD) remains available. Keys starting with `rzp_live_` are rejected with HTTP `500` (`LIVE_MODE_NOT_ALLOWED`).
+
+### 2. End-to-End Test Payment Flow & Architecture
+```text
+Checkout.jsx ("Online Payment (Razorpay)")
+  │  1. Live stock pre-check (`validateCheckoutLiveStock`)
+  │  2. POST /api/payments/create-order  { items, shippingAddress, idempotencyKey }
+  ▼
+Backend `createRazorpayOrder` (paymentController.js)
+  │  • Rejects client-supplied `amount` / `totalAmount` (`400`)
+  │  • Computes authoritative INR paise amount from MongoDB `Product.price`
+  │  • Validates shipping address + India Post PIN + stock availability (`409` if low)
+  │  • Calls Razorpay SDK `orders.create({ amount: amountPaise, currency: 'INR' })`
+  │  • Saves `PaymentAttempt` (`status: 'created'`, user, items, shippingAddress snapshot)
+  ▼
+Frontend Checkout.js (`https://checkout.razorpay.com/v1/checkout.js`)
+  │  • Opens modal with `keyId`, `amount`, `order_id`, and `prefill` (`name`, `email`, `phone`)
+  │  • Cancellation/failure -> preserves Cart intact with inline error banner
+  │  • Authorization callback -> POST /api/payments/verify { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+  ▼
+Backend `verifyRazorpayPayment` -> `finalizeVerifiedRazorpayPayment`
+  │  1. Verifies HMAC-SHA256(`${razorpay_order_id}|${razorpay_payment_id}`, RAZORPAY_KEY_SECRET)
+  │     via `crypto.timingSafeEqual`
+  │  2. Verifies ownership (`attempt.user === req.user._id` -> `403` otherwise)
+  │  3. Atomically claims `PaymentAttempt` (`created` -> `processing`)
+  │  4. Atomically deducts MongoDB stock once (`deductOrderStockAtomically`)
+  │  5. Creates `Order` (`paymentMethod: 'RAZORPAY'`, `paymentStatus: 'paid'`,
+  │     `orderStatus: 'confirmed'`, `gatewayOrderId`, `gatewayPaymentId`, `paidAt`)
+  ▼
+Checkout.jsx clears Cart ONLY after verified `200` response -> `/order-success?orderId=...`
+```
+
+### 3. Webhook Verification & Raw-Body Middleware (`POST /api/payments/webhook`)
+- In `backend/src/app.js`, `express.raw({ type: 'application/json', limit: '1mb' })` is mounted specifically on `POST /api/payments/webhook` **before** `express.json()` so `req.rawBody` preserves the exact byte buffer needed for HMAC-SHA256 verification without breaking JSON parsing for all other routes.
+- `handleRazorpayWebhook` validates `x-razorpay-signature` against `RAZORPAY_WEBHOOK_SECRET` via `crypto.timingSafeEqual` (`401` if invalid/missing), tracks `x-razorpay-event-id` / event keys in `PaymentAttempt.processedWebhookEvents` for replay idempotency, handles `payment.captured` via the same atomic `finalizeVerifiedRazorpayPayment` helper (preventing duplicate order creation or double stock deduction), and handles `payment.failed` without ever downgrading a `'paid'` order.
+- **Local Webhook Testing**: Start the backend (`npm run dev`), expose port `5000` via a tunnel (e.g. ngrok/Cloudflare Tunnel) to Razorpay Dashboard **Test Mode -> Webhooks**, set the webhook URL to `<tunnel-url>/api/payments/webhook`, select `payment.captured` and `payment.failed`, and copy the signing secret to `RAZORPAY_WEBHOOK_SECRET`.
+
+### 4. Security, Cancellation & Interview Demo Guide
+- **Security Safeguards**: Never exposes `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET`; never stores card numbers, CVVs, OTPs, or UPI PINs; unique sparse indexes on `Order.gatewayOrderId` and `Order.gatewayPaymentId` plus atomic `created -> processing -> paid` state transitions prevent replay and concurrent double-deduction.
+- **Order Cancellation**: Cancelling a paid `RAZORPAY` order (`PATCH /api/orders/:id/cancel`) atomically restores product stock once, preserves `gatewayOrderId`, `gatewayPaymentId`, and `paidAt`, and transitions `paymentStatus` from `'paid'` to `'refund_pending'` (without falsely claiming `'refunded'`, since automatic Razorpay Refunds API calls are not enabled in Test Mode), while COD cancellations keep `'pending'`.
+- **Interview Demonstration (Test Mode)**:
+  1. Add Razorpay Test Mode keys (`rzp_test_...`) to `backend/.env` and `frontend/.env`.
+  2. Start backend (`npm run dev`) and frontend (`npm run dev`), add items to bag, proceed to `/checkout`, and select **Online Payment (Razorpay) [Test Mode]**.
+  3. Complete payment in Razorpay Checkout.js using Razorpay's official test UPI (`success@razorpay`) or test card, then show the verified `Paid` status, `Transaction ID` (`pay_...`), decremented MongoDB stock, and order details in `/my-orders/:id`.
+
+
+
+
+
+
+
 
 
 

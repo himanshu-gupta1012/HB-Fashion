@@ -1,78 +1,35 @@
 import { useCallback, useState } from 'react';
 import { AuthContext } from './useAuth';
-
-const buildSafeUser = (userData) => {
-    if (!userData || typeof userData !== 'object' || Array.isArray(userData)) {
-        return null;
-    }
-
-    return {
-        id: userData.id ?? userData._id ?? '',
-        name: typeof userData.name === 'string' ? userData.name : '',
-        email: typeof userData.email === 'string' ? userData.email : '',
-        phone: typeof userData.phone === 'string' ? userData.phone : ''
-    };
-};
-
-const clearStoredSession = () => {
-    try {
-        sessionStorage.removeItem('token');
-        sessionStorage.removeItem('user');
-    } catch {
-        // Ignore storage errors in restricted environments
-    }
-};
-
-const readStoredAuth = () => {
-    try {
-        const storedToken = sessionStorage.getItem('token');
-        const storedUserRaw = sessionStorage.getItem('user');
-
-        if (!storedToken || !storedToken.trim() || !storedUserRaw) {
-            return { token: null, user: null };
-        }
-
-        const parsedUser = JSON.parse(storedUserRaw);
-        const safeUser = buildSafeUser(parsedUser);
-
-        if (!safeUser || (!safeUser.id && !safeUser.email)) {
-            clearStoredSession();
-            return { token: null, user: null };
-        }
-
-        return {
-            token: storedToken.trim(),
-            user: safeUser
-        };
-    } catch {
-        clearStoredSession();
-        return { token: null, user: null };
-    }
-};
+import { buildSafeAuthUser } from '../utils/authApi';
+import {
+    clearStoredAuthSnapshot,
+    readStoredAuthSnapshot,
+    updateStoredUserSnapshot,
+    writeStoredAuthSnapshot
+} from '../utils/profileHelpers';
 
 const AuthProvider = ({ children }) => {
-    const [auth, setAuth] = useState(() => readStoredAuth());
+    const [auth, setAuth] = useState(() => readStoredAuthSnapshot());
     const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     const login = useCallback((token, userData) => {
-        const safeUser = buildSafeUser(userData);
-        if (!token || typeof token !== 'string' || !token.trim() || !safeUser) {
-            throw new Error('Invalid authentication data');
+        const nextAuth = writeStoredAuthSnapshot(token, userData);
+        setIsLoggingOut(false);
+        setAuth(nextAuth);
+    }, []);
+
+    const updateUser = useCallback((userData) => {
+        const safeUser = buildSafeAuthUser(userData);
+        if (!safeUser || (!safeUser.id && !safeUser.email)) {
+            throw new Error('Invalid user profile data');
         }
 
-        const cleanToken = token.trim();
-        sessionStorage.setItem('token', cleanToken);
-        sessionStorage.setItem('user', JSON.stringify(safeUser));
-
-        setIsLoggingOut(false);
-        setAuth({
-            token: cleanToken,
-            user: safeUser
-        });
+        setAuth((prev) => updateStoredUserSnapshot(prev, safeUser));
+        return safeUser;
     }, []);
 
     const logout = useCallback(() => {
-        clearStoredSession();
+        clearStoredAuthSnapshot();
         setIsLoggingOut(true);
         setAuth({
             token: null,
@@ -90,6 +47,7 @@ const AuthProvider = ({ children }) => {
         isAuthenticated: Boolean(auth.token && auth.user),
         isLoggingOut,
         login,
+        updateUser,
         logout,
         clearLoggingOut
     };

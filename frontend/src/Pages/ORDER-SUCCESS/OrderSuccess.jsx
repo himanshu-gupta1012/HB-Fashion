@@ -5,6 +5,11 @@ import { FiAlertCircle, FiLock, FiRefreshCw, FiShoppingBag } from 'react-icons/f
 import { useAuth } from '../../Context/useAuth';
 import { fetchOrderById } from '../../utils/orderApi';
 import {
+    formatPaymentMethod,
+    getOrderStatusMeta,
+    getPaymentStatusMeta
+} from '../../utils/orderDisplay';
+import {
     classifyOrderSuccessError,
     extractOrderSuccessId
 } from '../../utils/orderSuccessHelpers';
@@ -217,10 +222,23 @@ const OrderSuccess = () => {
                         <strong>{order.orderNumber}</strong>
                     </div>
                     <div className="success-badges">
-                        <span className="success-badge">{order.orderStatus}</span>
-                        <span className="success-badge">{order.paymentMethod}</span>
+                        <span className="success-badge">
+                            {getOrderStatusMeta(order.orderStatus).label}
+                        </span>
+                        <span className="success-badge">
+                            {formatPaymentMethod(order.paymentMethod)}
+                        </span>
+                        <span className="success-badge">
+                            Payment: {getPaymentStatusMeta(order.paymentStatus).label}
+                        </span>
                     </div>
                 </div>
+
+                {order.gatewayPaymentId && (
+                    <p className="success-subtitle" style={{ marginBottom: '16px', fontSize: '13.5px' }}>
+                        Transaction ID: <strong>{order.gatewayPaymentId}</strong>
+                    </p>
+                )}
 
                 <div className="success-order-grid">
                     <div className="success-section">

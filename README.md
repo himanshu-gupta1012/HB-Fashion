@@ -30,8 +30,9 @@ H&B Fashion is a full-stack fashion e-commerce web application built with **Reac
   - Checkout live stock pre-validation and backend `409 Conflict` (`stockError`) handling without clearing the cart on failure.
   - Atomic conditional stock deduction (`Product.findOneAndUpdate` with `stock: { $gte: qty }`) and compensating reverse-order rollback on multi-item failure or `Order.create` error.
   - Order cancellation (`PATCH /api/orders/:id/cancel`) restricted to `placed` and `confirmed` orders with atomic status transition and double-restoration protection.
-- **Order Management & Indian Address Verification (`/api/orders`):**
-  - Cash on Delivery (COD) checkout with authoritative server-side price/total calculation.
+- **Order Management, Saved Addresses & Payments (`/api/orders`, `/api/addresses`, `/api/payments`):**
+  - Cash on Delivery (COD) and **Razorpay Test Mode** online payment checkout with authoritative server-side price/total calculation and HMAC-SHA256 verification.
+  - Saved customer delivery addresses (`Home` / `Work` / `Other`, up to 10 per user, default selection) with immutable shipping address snapshots persisted on each order.
   - Dependent Indian State/UT (`36` entries) and City/District dropdowns (`CustomSelect`) cross-validated on the backend against the India Post directory (`api.postalpincode.in`, failing closed with `503` on upstream outages).
 - **Contact Form (`/api/contact`):**
   - Validated contact message submission persisted to MongoDB (`ContactMessage`).
@@ -135,12 +136,18 @@ Copy each `.env.example` to `.env` and fill in your local values. **Never commit
 | `MONGODB_URI` | MongoDB connection URI | `mongodb://127.0.0.1:27017/hb-fashion` or Atlas SRV URI |
 | `JWT_SECRET` | Secret key used to sign/verify app JWTs | Long random string |
 | `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID for ID token audience verification | Must match `VITE_GOOGLE_CLIENT_ID` |
+| `RAZORPAY_KEY_ID` | Razorpay **Test Mode** public Key ID (`rzp_test_...`) | Optional; required only for online payments |
+| `RAZORPAY_KEY_SECRET` | Razorpay **Test Mode** Key Secret (backend only) | Never expose to frontend |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook HMAC secret (backend only) | Used by `POST /api/payments/webhook` |
 
 ### Frontend (`frontend/.env` from `frontend/.env.example`)
 | Variable | Purpose | Example / Notes |
 |---|---|---|
 | `VITE_API_URL` | Base URL of the backend API | `http://localhost:5000` |
 | `VITE_GOOGLE_CLIENT_ID` | Public Google OAuth Web Client ID for `@react-oauth/google` | Must match backend `GOOGLE_CLIENT_ID` |
+| `VITE_RAZORPAY_KEY_ID` | Public Razorpay **Test Mode** Key ID (`rzp_test_...`) | Must match backend `RAZORPAY_KEY_ID` |
+
+> **Razorpay Test Mode Notice:** Only Razorpay **Test Mode** (`rzp_test_...`) is supported; **production/live payment mode (`rzp_live_...`) is NOT configured and is explicitly rejected by the backend.** If Razorpay environment variables are omitted, Cash on Delivery (COD) checkout continues working normally.
 
 > **Security Note for Vite:** All variables prefixed with `VITE_` are bundled into public client-side JavaScript. Never place database credentials, `JWT_SECRET`, or OAuth client secrets in `frontend/.env`.
 
@@ -186,6 +193,14 @@ npm run dev
 | `GET /api/products` | Public | Paginated, filtered, searched, sorted active products |
 | `GET /api/products/:id` | Public | Single active product by `productId`, `slug`, or `ObjectId` |
 | `POST /api/orders` | Bearer JWT | Validate address/PIN, atomically deduct stock, create COD order |
+| `POST /api/payments/create-order` | Bearer JWT | Validate items/address/stock, compute INR paise total, create Razorpay Test order |
+| `POST /api/payments/verify` | Bearer JWT | Verify HMAC-SHA256 signature, deduct stock once, create paid Razorpay order |
+| `POST /api/payments/webhook` | Raw-body HMAC | Verify `x-razorpay-signature` and handle `payment.captured` / `payment.failed` idempotently |
+| `GET /api/addresses` | Bearer JWT | List saved addresses for the authenticated user |
+| `POST /api/addresses` | Bearer JWT | Add a validated saved address (max 10 per user) |
+| `PATCH /api/addresses/:id` | Bearer JWT | Update an owned saved address |
+| `DELETE /api/addresses/:id` | Bearer JWT | Delete an owned saved address |
+| `PATCH /api/addresses/:id/default` | Bearer JWT | Set an owned saved address as default |
 | `GET /api/orders/my` | Bearer JWT | List orders belonging to the authenticated user |
 | `GET /api/orders/:id` | Bearer JWT | Fetch single order owned by the authenticated user |
 | `PATCH /api/orders/:id/cancel` | Bearer JWT | Cancel a `placed`/`confirmed` order and restore product stock |

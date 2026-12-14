@@ -1,4 +1,9 @@
-const BLOCKED_REDIRECT_PATHS = new Set(['/login', '/signup']);
+const BLOCKED_REDIRECT_PATHS = new Set([
+    '/login',
+    '/signup',
+    '/forgot-password',
+    '/reset-password'
+]);
 
 /**
  * Builds router state for ProtectedRoute redirects so Login can distinguish

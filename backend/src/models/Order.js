@@ -160,15 +160,29 @@ const orderSchema = new mongoose.Schema(
         },
         paymentMethod: {
             type: String,
-            enum: ['COD'],
+            enum: ['COD', 'RAZORPAY'],
             default: 'COD',
             required: true
         },
         paymentStatus: {
             type: String,
-            enum: ['pending', 'paid', 'failed'],
+            enum: ['pending', 'paid', 'failed', 'refund_pending', 'refunded'],
             default: 'pending',
             required: true
+        },
+        gatewayOrderId: {
+            type: String,
+            trim: true,
+            index: { unique: true, sparse: true }
+        },
+        gatewayPaymentId: {
+            type: String,
+            trim: true,
+            index: { unique: true, sparse: true }
+        },
+        paidAt: {
+            type: Date,
+            default: null
         },
         orderStatus: {
             type: String,
