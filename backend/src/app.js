@@ -5,28 +5,17 @@ import authRoutes from './routes/authRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import contactRoutes from './routes/contactRoutes.js';
 import productRoutes from './routes/productRoutes.js';
+import {
+    createHelmetMiddleware,
+    createSecurityRateLimiters,
+    resolveTrustProxySetting
+} from './middleware/securityMiddleware.js';
 
-const app = express();
-
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-app.use(
-    cors({
-        origin: (origin, callback) => {
-            if (!origin || allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
-            return callback(new Error(`Origin ${origin} is not allowed by CORS`));
-        },
-        credentials: true
-    })
-);
-
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
+const getAllowedOrigins = () =>
+    (process.env.CLIENT_URL || 'http://localhost:5173')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
 
 const getDatabaseStatus = () => {
     const isConfigured = Boolean(process.env.MONGODB_URI?.trim());
@@ -46,47 +35,83 @@ const getDatabaseStatus = () => {
     }
 };
 
-app.get('/api/health', (req, res) => {
-    res.status(200).json({
-        success: true,
-        status: 'ok',
-        service: 'hb-fashion-backend',
-        environment: process.env.NODE_ENV || 'development',
-        database: getDatabaseStatus(),
-        uptime: Number(process.uptime().toFixed(2)),
-        timestamp: new Date().toISOString()
+export const createApp = (options = {}) => {
+    const app = express();
+    const allowedOrigins = getAllowedOrigins();
+    const trustProxySetting =
+        options.trustProxy !== undefined
+            ? resolveTrustProxySetting(options.trustProxy)
+            : resolveTrustProxySetting();
+
+    app.set('trust proxy', trustProxySetting);
+    app.use(createHelmetMiddleware());
+
+    app.use(
+        cors({
+            origin: (origin, callback) => {
+                if (!origin || allowedOrigins.includes(origin)) {
+                    return callback(null, true);
+                }
+                return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+            },
+            credentials: true
+        })
+    );
+
+    app.use(express.json({ limit: '1mb' }));
+    app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+    const { authLimiter, contactLimiter, ordersLimiter } = createSecurityRateLimiters(
+        options.rateLimits
+    );
+
+    app.get('/api/health', (req, res) => {
+        res.status(200).json({
+            success: true,
+            status: 'ok',
+            service: 'hb-fashion-backend',
+            environment: process.env.NODE_ENV || 'development',
+            database: getDatabaseStatus(),
+            uptime: Number(process.uptime().toFixed(2)),
+            timestamp: new Date().toISOString()
+        });
     });
-});
 
-app.use('/api/auth', authRoutes);
-app.use('/api/orders', orderRoutes);
-app.use('/api/contact', contactRoutes);
-app.use('/api/products', productRoutes);
+    app.use('/api/auth', authLimiter, authRoutes);
+    app.use('/api/orders', ordersLimiter, orderRoutes);
+    app.use('/api/contact', contactLimiter, contactRoutes);
+    app.use('/api/products', productRoutes);
 
-app.use((req, res) => {
-    res.status(404).json({
-        success: false,
-        message: `Route not found: ${req.method} ${req.originalUrl}`
+    app.use((req, res) => {
+        res.status(404).json({
+            success: false,
+            message: `Route not found: ${req.method} ${req.originalUrl}`
+        });
     });
-});
 
-// Centralized error handler
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-    const statusCode =
-        err.statusCode ||
-        (err.type === 'entity.parse.failed' ? 400 : 0) ||
-        (err.message?.includes('CORS') ? 403 : 500);
-    const isProduction = process.env.NODE_ENV === 'production';
+    // Centralized error handler
+    // eslint-disable-next-line no-unused-vars
+    app.use((err, req, res, next) => {
+        const statusCode =
+            err.statusCode ||
+            err.status ||
+            (err.type === 'entity.parse.failed' ? 400 : 0) ||
+            (err.message?.includes('CORS') ? 403 : 500);
+        const isProduction = process.env.NODE_ENV === 'production';
 
-    res.status(statusCode).json({
-        success: false,
-        message:
-            err.type === 'entity.parse.failed'
-                ? 'Invalid JSON payload'
-                : err.message || 'Internal Server Error',
-        ...(isProduction ? {} : { stack: err.stack })
+        res.status(statusCode).json({
+            success: false,
+            message:
+                err.type === 'entity.parse.failed'
+                    ? 'Invalid JSON payload'
+                    : err.message || 'Internal Server Error',
+            ...(isProduction ? {} : { stack: err.stack })
+        });
     });
-});
+
+    return app;
+};
+
+const app = createApp();
 
 export default app;

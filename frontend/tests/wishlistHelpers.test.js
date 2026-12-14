@@ -1,14 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    GUEST_WISHLIST_STORAGE_KEY,
     WISHLIST_STORAGE_KEY,
     addWishlistItem,
+    getWishlistStorageKey,
     isProductInWishlist,
+    loadWishlistForStorageKey,
     moveWishlistItemToCart,
     readStoredWishlist,
     removeWishlistItem,
     writeStoredWishlist
 } from '../src/utils/wishlistHelpers.js';
+import { GUEST_CART_STORAGE_KEY, getCartStorageKey } from '../src/utils/cartHelpers.js';
 import { getAvailableSizes } from '../src/utils/productSizes.js';
 
 const createMemoryStorage = (initial = {}) => {
@@ -160,5 +164,81 @@ describe('Wishlist helpers and persistence', () => {
         assert.equal(successResult.ok, true);
         assert.equal(successResult.wishlistItems.length, 0);
         assert.equal(successResult.cartItems.length, 2);
+    });
+
+    it('resolves user-specific wishlist keys with ID primary, email fallback, and separate guest key', () => {
+        assert.equal(getWishlistStorageKey(null), GUEST_WISHLIST_STORAGE_KEY);
+        assert.equal(getWishlistStorageKey(undefined), GUEST_WISHLIST_STORAGE_KEY);
+        assert.equal(getWishlistStorageKey({}), GUEST_WISHLIST_STORAGE_KEY);
+
+        assert.equal(
+            getWishlistStorageKey({ id: 'user-123', email: 'Alice@Example.com' }),
+            `${WISHLIST_STORAGE_KEY}::user::user-123`
+        );
+        assert.equal(
+            getWishlistStorageKey({ _id: 'mongo-456', email: 'Bob@Example.com' }),
+            `${WISHLIST_STORAGE_KEY}::user::mongo-456`
+        );
+        assert.equal(
+            getWishlistStorageKey({ id: '   ', email: '  Fallback@Example.com  ' }),
+            `${WISHLIST_STORAGE_KEY}::user::fallback@example.com`
+        );
+
+        // Cart and Wishlist storage keys remain strictly independent
+        const sampleUser = { id: 'user-123', email: 'alice@example.com' };
+        assert.notEqual(getWishlistStorageKey(sampleUser), getCartStorageKey(sampleUser));
+        assert.notEqual(GUEST_WISHLIST_STORAGE_KEY, GUEST_CART_STORAGE_KEY);
+    });
+
+    it('isolates wishlists per user, keeps guest wishlist separate, and restores user wishlist on re-login', () => {
+        const storage = createMemoryStorage();
+        const userA = { id: 'user-a', email: 'usera@example.com' };
+        const userB = { id: 'user-b', email: 'userb@example.com' };
+
+        const userAKey = getWishlistStorageKey(userA);
+        const userBKey = getWishlistStorageKey(userB);
+        assert.notEqual(userAKey, userBKey);
+        assert.notEqual(userAKey, GUEST_WISHLIST_STORAGE_KEY);
+
+        // 0. Guest saves an item while logged out
+        const guestItems = addWishlistItem([], watch);
+        writeStoredWishlist(guestItems, storage, GUEST_WISHLIST_STORAGE_KEY);
+
+        // 1. User A logs in -> does not see guest's item and saves dress
+        let userAWishlist = loadWishlistForStorageKey(userAKey, storage);
+        assert.deepEqual(userAWishlist, []);
+
+        userAWishlist = addWishlistItem(userAWishlist, dress);
+        writeStoredWishlist(userAWishlist, storage, userAKey);
+
+        // Page refresh for User A restores User A's wishlist
+        const refreshedUserA = loadWishlistForStorageKey(userAKey, storage);
+        assert.equal(refreshedUserA.length, 1);
+        assert.equal(refreshedUserA[0].id, dress.id);
+
+        // 2. User A logs out -> guest sees only guest wishlist, never User A's dress
+        const guestAfterLogout = loadWishlistForStorageKey(GUEST_WISHLIST_STORAGE_KEY, storage);
+        assert.equal(guestAfterLogout.length, 1);
+        assert.equal(guestAfterLogout[0].id, watch.id);
+        assert.equal(isProductInWishlist(guestAfterLogout, dress.id), false);
+
+        // 3. User B logs in on the same browser -> sees empty wishlist, isolated from both User A and guest
+        const userBWishlist = loadWishlistForStorageKey(userBKey, storage);
+        assert.deepEqual(userBWishlist, []);
+        assert.equal(isProductInWishlist(userBWishlist, dress.id), false);
+        assert.equal(isProductInWishlist(userBWishlist, watch.id), false);
+
+        // 4. User B logs out and User A logs back in -> User A's wishlist is restored intact
+        loadWishlistForStorageKey(GUEST_WISHLIST_STORAGE_KEY, storage);
+        const restoredUserA = loadWishlistForStorageKey(userAKey, storage);
+        assert.equal(restoredUserA.length, 1);
+        assert.equal(restoredUserA[0].id, dress.id);
+
+        // 5. Legacy shared key data is never exposed to authenticated users or guest sessions
+        storage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify([dress, watch]));
+        assert.deepEqual(
+            loadWishlistForStorageKey(getWishlistStorageKey({ id: 'user-c' }), storage),
+            []
+        );
     });
 });

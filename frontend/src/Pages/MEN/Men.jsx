@@ -73,6 +73,7 @@ const Men = () => {
                     </div>
 
                     <select
+                        aria-label="Sort men's products"
                         value={sortOrder}
                         onChange={(e) => setSortOrder(e.target.value)}
                     >

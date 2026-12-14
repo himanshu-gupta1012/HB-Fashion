@@ -1,5 +1,5 @@
 import './Header.css';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
     FiSearch,
     FiUser,
@@ -36,6 +36,32 @@ const Header = () => {
             clearLoggingOut();
         }
     }, [isLoggingOut, isAuthenticated, location.pathname, clearLoggingOut]);
+
+    useEffect(() => {
+        if (!showProfile) return undefined;
+
+        const handleOutsidePointerDown = (event) => {
+            if (headerRef.current && !headerRef.current.contains(event.target)) {
+                setShowProfile(false);
+            }
+        };
+
+        const handleEscapeKey = (event) => {
+            if (event.key === 'Escape') {
+                setShowProfile(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleOutsidePointerDown);
+        document.addEventListener('touchstart', handleOutsidePointerDown);
+        document.addEventListener('keydown', handleEscapeKey);
+
+        return () => {
+            document.removeEventListener('mousedown', handleOutsidePointerDown);
+            document.removeEventListener('touchstart', handleOutsidePointerDown);
+            document.removeEventListener('keydown', handleEscapeKey);
+        };
+    }, [showProfile]);
 
     useEffect(() => {
         if (!showSearch) return undefined;
@@ -136,16 +162,31 @@ const Header = () => {
 
                     {/* Profile Icon and Dropdown */}
                     <div className="profile-wrapper">
-                        <FiUser
-                            className="profile-icon"
+                        <button
+                            type="button"
+                            className={`header-icon-btn profile-trigger${showProfile ? ' is-active' : ''}`}
                             onClick={() => {
                                 setShowSearch(false);
-                                setShowProfile(!showProfile);
+                                setShowProfile((prev) => !prev);
                             }}
-                        />
+                            aria-label={
+                                isAuthenticated
+                                    ? `Account menu (${accountLabel})`
+                                    : 'Account menu'
+                            }
+                            aria-expanded={showProfile}
+                            aria-controls="header-profile-dropdown"
+                        >
+                            <FiUser className="profile-icon" aria-hidden="true" />
+                        </button>
 
                         {showProfile && (
-                            <div className="profile-dropdown">
+                            <div
+                                id="header-profile-dropdown"
+                                className="profile-dropdown"
+                                role="region"
+                                aria-label="Account options"
+                            >
 
                                 {isAuthenticated ? (
                                     <>
@@ -232,8 +273,14 @@ const Header = () => {
                     {/* Account / Sign In / Sign Up */}
                     {isAuthenticated ? (
                         <button
+                            type="button"
                             className="signup-btn"
-                            onClick={() => setShowProfile(!showProfile)}
+                            onClick={() => {
+                                setShowSearch(false);
+                                setShowProfile((prev) => !prev);
+                            }}
+                            aria-expanded={showProfile}
+                            aria-controls="header-profile-dropdown"
                             title={user?.name || 'Account'}
                             style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
                         >
@@ -241,6 +288,7 @@ const Header = () => {
                         </button>
                     ) : (
                         <button
+                            type="button"
                             className="signup-btn"
                             onClick={handleAuthNavigation}
                         >
@@ -258,22 +306,23 @@ const Header = () => {
                         }}
                         aria-label={`Wishlist (${wishlistCount} ${wishlistCount === 1 ? 'item' : 'items'})`}
                     >
-                        <FiHeart />
-                        <span>{wishlistCount}</span>
+                        <FiHeart aria-hidden="true" />
+                        <span aria-hidden="true">{wishlistCount}</span>
                     </button>
 
-                    {/* Cart Icon */}
-                    <div
-                        className="cart-icon"
+                    {/* Cart Link */}
+                    <Link
+                        to="/cart"
+                        className="header-icon-btn cart-icon"
                         onClick={() => {
                             setShowProfile(false);
                             setShowSearch(false);
-                            navigate('/cart');
                         }}
+                        aria-label={`Shopping bag (${cartCount} ${cartCount === 1 ? 'item' : 'items'})`}
                     >
-                        <FiShoppingBag />
-                        <span>{cartCount}</span>
-                    </div>
+                        <FiShoppingBag aria-hidden="true" />
+                        <span aria-hidden="true">{cartCount}</span>
+                    </Link>
 
                 </div>
 

@@ -145,39 +145,59 @@ const Checkout = () => {
                 <form className="checkout-form" onSubmit={handleSubmit}>
                     <h2>Shipping Details</h2>
 
+                    <label htmlFor="checkout-name" className="sr-only">
+                        Full Name
+                    </label>
                     <input
+                        id="checkout-name"
                         type="text"
                         name="name"
                         placeholder="Full Name"
+                        autoComplete="name"
                         value={formData.name}
                         onChange={handleChange}
                         disabled={loading}
                         required
                     />
 
+                    <label htmlFor="checkout-email" className="sr-only">
+                        Email Address
+                    </label>
                     <input
+                        id="checkout-email"
                         type="email"
                         name="email"
                         placeholder="Email Address"
+                        autoComplete="email"
                         value={formData.email}
                         onChange={handleChange}
                         disabled={loading}
                         required
                     />
 
+                    <label htmlFor="checkout-phone" className="sr-only">
+                        Phone Number
+                    </label>
                     <input
+                        id="checkout-phone"
                         type="tel"
                         name="phone"
                         placeholder="Phone Number"
+                        autoComplete="tel"
                         value={formData.phone}
                         onChange={handleChange}
                         disabled={loading}
                         required
                     />
 
+                    <label htmlFor="checkout-address" className="sr-only">
+                        Full Address
+                    </label>
                     <textarea
+                        id="checkout-address"
                         name="address"
                         placeholder="Full Address"
+                        autoComplete="street-address"
                         value={formData.address}
                         onChange={handleChange}
                         disabled={loading}
@@ -207,11 +227,16 @@ const Checkout = () => {
                         disabled={loading || !formData.state}
                     />
 
+                    <label htmlFor="checkout-pincode" className="sr-only">
+                        6-Digit Indian PIN Code
+                    </label>
                     <input
+                        id="checkout-pincode"
                         type="text"
                         name="pincode"
                         placeholder="6-Digit Pincode"
                         inputMode="numeric"
+                        autoComplete="postal-code"
                         maxLength={6}
                         pattern="[1-9][0-9]{5}"
                         title="Enter a valid 6-digit Indian PIN code (cannot start with 0)"

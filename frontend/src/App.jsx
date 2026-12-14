@@ -1,10 +1,11 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 
 import Header from './Components/Header';
 import Footer from './Components/Footer';
 import MobileBottomNav from './Components/MobileBottomNav';
 import ScrollToTop from './Components/ScrollToTop';
 import ProtectedRoute from './Components/ProtectedRoute';
+import ErrorBoundary from './Components/ErrorBoundary';
 import Home from './Pages/HOME/Home';
 import AuthProvider from './Context/AuthContext';
 import CartProvider from './Context/CartContext';
@@ -27,18 +28,23 @@ import Productdetails from './Pages/Productdetails';
 import Wishlist from './Pages/WISHLIST/Wishlist';
 import NotFound from './Pages/NOT-FOUND/NotFound';
 
-const App = () => {
+const AppShell = () => {
+    const location = useLocation();
+    const navigate = useNavigate();
+
     return (
-        <BrowserRouter>
+        <>
+            <a href="#main-content" className="skip-to-content">
+                Skip to main content
+            </a>
 
-            <ScrollToTop />
+            <Header />
 
-            <AuthProvider>
-                <CartProvider>
-                    <WishlistProvider>
-
-                    <Header />
-
+            <main id="main-content" tabIndex={-1}>
+                <ErrorBoundary
+                    resetKey={location.key}
+                    onGoHome={() => navigate('/')}
+                >
                     <Routes>
                         <Route path="/" element={<Home />} />
                         <Route path="/cart" element={<Cart />} />
@@ -103,11 +109,26 @@ const App = () => {
                         <Route path="/product/:id" element={<Productdetails />} />
                         <Route path="*" element={<NotFound />} />
                     </Routes>
+                </ErrorBoundary>
+            </main>
 
-                    <Footer />
+            <Footer />
 
-                    <MobileBottomNav />
+            <MobileBottomNav />
+        </>
+    );
+};
 
+const App = () => {
+    return (
+        <BrowserRouter>
+
+            <ScrollToTop />
+
+            <AuthProvider>
+                <CartProvider>
+                    <WishlistProvider>
+                        <AppShell />
                     </WishlistProvider>
                 </CartProvider>
             </AuthProvider>

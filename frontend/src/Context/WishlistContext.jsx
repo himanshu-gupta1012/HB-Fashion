@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { WishlistContext } from './useWishlist';
+import { useAuth } from './useAuth';
 import {
     addWishlistItem,
+    getWishlistStorageKey,
     isProductInWishlist,
-    readStoredWishlist,
+    loadWishlistForStorageKey,
     removeWishlistItem,
     writeStoredWishlist
 } from '../utils/wishlistHelpers';
 
-const WishlistProvider = ({ children }) => {
-    const [wishlistItems, setWishlistItems] = useState(() => readStoredWishlist());
+const WishlistSessionProvider = ({ storageKey, children }) => {
+    const [wishlistItems, setWishlistItems] = useState(() =>
+        loadWishlistForStorageKey(storageKey)
+    );
 
     useEffect(() => {
-        writeStoredWishlist(wishlistItems);
-    }, [wishlistItems]);
+        writeStoredWishlist(wishlistItems, undefined, storageKey);
+    }, [wishlistItems, storageKey]);
 
     const addToWishlist = useCallback((product) => {
         setWishlistItems((prevItems) => addWishlistItem(prevItems, product));
@@ -59,6 +63,17 @@ const WishlistProvider = ({ children }) => {
         >
             {children}
         </WishlistContext.Provider>
+    );
+};
+
+const WishlistProvider = ({ children }) => {
+    const { user, isAuthenticated } = useAuth();
+    const activeStorageKey = getWishlistStorageKey(isAuthenticated ? user : null);
+
+    return (
+        <WishlistSessionProvider key={activeStorageKey} storageKey={activeStorageKey}>
+            {children}
+        </WishlistSessionProvider>
     );
 };
 

@@ -1,9 +1,35 @@
 import { addCartItemWithResult } from './cartHelpers.js';
 
 export const WISHLIST_STORAGE_KEY = 'hb_fashion_wishlist';
+export const GUEST_WISHLIST_STORAGE_KEY = 'hb_fashion_wishlist::guest';
 
 const normalizeSize = (selectedSize) =>
     typeof selectedSize === 'string' ? selectedSize.trim() : '';
+
+/**
+ * Resolves the storage key scoped to the currently authenticated user,
+ * or the isolated guest wishlist key when logged out.
+ */
+export const getWishlistStorageKey = (user) => {
+    if (!user || typeof user !== 'object') {
+        return GUEST_WISHLIST_STORAGE_KEY;
+    }
+
+    const rawId = user.id ?? user._id;
+    const normalizedId =
+        rawId !== undefined && rawId !== null ? String(rawId).trim() : '';
+    if (normalizedId) {
+        return `${WISHLIST_STORAGE_KEY}::user::${normalizedId}`;
+    }
+
+    const normalizedEmail =
+        typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    if (normalizedEmail) {
+        return `${WISHLIST_STORAGE_KEY}::user::${normalizedEmail}`;
+    }
+
+    return GUEST_WISHLIST_STORAGE_KEY;
+};
 
 /**
  * Validates and normalizes a wishlist product object.
@@ -48,9 +74,9 @@ export const normalizeWishlistItem = (rawItem) => {
     return normalized;
 };
 
-const clearStoredWishlist = (storage) => {
+const clearStoredWishlist = (storage, storageKey = WISHLIST_STORAGE_KEY) => {
     try {
-        storage?.removeItem(WISHLIST_STORAGE_KEY);
+        storage?.removeItem(storageKey);
     } catch {
         // Ignore storage errors in restricted environments
     }
@@ -70,20 +96,23 @@ const getDefaultStorage = () => {
  * Reads and sanitizes persisted wishlist items from localStorage.
  * Safely deduplicates by product ID and falls back to [] on invalid data.
  */
-export const readStoredWishlist = (storage = getDefaultStorage()) => {
+export const readStoredWishlist = (
+    storage = getDefaultStorage(),
+    storageKey = WISHLIST_STORAGE_KEY
+) => {
     if (!storage || typeof storage.getItem !== 'function') {
         return [];
     }
 
     try {
-        const raw = storage.getItem(WISHLIST_STORAGE_KEY);
+        const raw = storage.getItem(storageKey);
         if (!raw || typeof raw !== 'string') {
             return [];
         }
 
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) {
-            clearStoredWishlist(storage);
+            clearStoredWishlist(storage, storageKey);
             return [];
         }
 
@@ -100,7 +129,7 @@ export const readStoredWishlist = (storage = getDefaultStorage()) => {
 
         return Array.from(deduped.values());
     } catch {
-        clearStoredWishlist(storage);
+        clearStoredWishlist(storage, storageKey);
         return [];
     }
 };
@@ -108,21 +137,37 @@ export const readStoredWishlist = (storage = getDefaultStorage()) => {
 /**
  * Persists wishlist items to localStorage safely.
  */
-export const writeStoredWishlist = (items, storage = getDefaultStorage()) => {
+export const writeStoredWishlist = (
+    items,
+    storage = getDefaultStorage(),
+    storageKey = WISHLIST_STORAGE_KEY
+) => {
     if (!storage || typeof storage.setItem !== 'function') {
         return;
     }
 
     try {
         if (!Array.isArray(items) || items.length === 0) {
-            storage.removeItem(WISHLIST_STORAGE_KEY);
+            storage.removeItem(storageKey);
             return;
         }
 
-        storage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(items));
+        storage.setItem(storageKey, JSON.stringify(items));
     } catch {
         // Ignore storage errors in restricted environments
     }
+};
+
+/**
+ * Loads the wishlist strictly for the given user or guest storage key,
+ * keeping guest and user wishlists isolated across login/logout transitions.
+ */
+export const loadWishlistForStorageKey = (storageKey, storage = getDefaultStorage()) => {
+    const resolvedKey =
+        typeof storageKey === 'string' && storageKey.trim()
+            ? storageKey
+            : GUEST_WISHLIST_STORAGE_KEY;
+    return readStoredWishlist(storage, resolvedKey);
 };
 
 /**

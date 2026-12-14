@@ -301,7 +301,9 @@
     align-items: center;
     justify-content: center;
     color: inherit;
+    text-decoration: none;
     cursor: pointer;
+    border-radius: 4px;
 }
 
 .header-icon-btn.is-active svg {

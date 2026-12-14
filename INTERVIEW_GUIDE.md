@@ -560,4 +560,79 @@ This section documents the end-to-end **Inventory & Stock Management** system im
 5. **Frontend DOM Component Tests**: Frontend tests verify pure logic (`node --test`); React component rendering/interactions were verified via ESLint, Vite build, and Phase 5 browser testing rather than a React Testing Library DOM suite.
 6. **Minor `OrderSuccess` UI Observation**: During Test 1 browser verification on `/order-success`, the `Shipping Address` section heading rendered without visible address lines beneath it (unrelated to stock deduction; `shippingAddress` persisted accurately in MongoDB).
 
+---
+
+## 24. Backend Security Hardening (Helmet, Rate Limiting, Trust Proxy & Body Limits)
+
+This section documents the backend HTTP and abuse-protection hardening implemented in `backend/src/middleware/securityMiddleware.js` and `backend/src/app.js`.
+
+### 1. Helmet Security Headers (`helmet@^9.0.0`)
+- **`createHelmetMiddleware` (`backend/src/middleware/securityMiddleware.js`)**:
+  - Applies `helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })` globally in `createApp()`.
+  - Sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security`, and `Cross-Origin-Opener-Policy`, and removes `X-Powered-By`.
+  - Sets `Cross-Origin-Resource-Policy: cross-origin` so the JSON API backend remains compatible with cross-origin frontend requests (`CLIENT_URL`) and Google Sign-In (`POST /api/auth/google`).
+
+### 2. Bounded `trust proxy` Configuration (`resolveTrustProxySetting`)
+- **Why Not `app.set('trust proxy', true)`**:
+  - Setting `trust proxy` to `true` instructs Express to trust *every* `X-Forwarded-For` header unconditionally, letting any direct caller spoof arbitrary IPs and bypass IP-based rate limits (`express-rate-limit` flags `trust proxy: true` as `ERR_ERL_PERMISSIVE_TRUST_PROXY`).
+- **Environment-Aware Safe Resolution**:
+  - **Development / Test default (`NODE_ENV !== 'production'`)**: `false` — uses the real TCP socket peer IP (`req.ip`) and ignores spoofed `X-Forwarded-For` headers.
+  - **Production default (`NODE_ENV === 'production'`)**: `1` — trusts exactly **1** reverse-proxy hop (typical for Nginx, Render, Railway, Fly.io, or AWS ALB), so Express reads only the proxy-appended rightmost IP.
+  - **`TRUST_PROXY` env override (`backend/.env.example`)**: Supports `'false'`/`'0'`, explicit hop counts `1..5`, `'loopback'`, `'linklocal'`, `'uniquelocal'`, or comma-separated proxy IPs/CIDRs. Setting `TRUST_PROXY=true` is explicitly ignored with a warning and falls back to the safe bounded default.
+
+### 3. Route-Scoped API Rate Limiting (`express-rate-limit@^8.7.6`)
+- **`createSecurityRateLimiters` (`backend/src/middleware/securityMiddleware.js`, mounted in `backend/src/app.js`)**:
+  - **`/api/auth/*` (`authLimiter`)**: `60` requests per `15` minutes per IP — deters credential stuffing and brute-force attacks without locking out legitimate users behind shared NAT/CGNAT IPs.
+  - **`/api/contact` (`contactLimiter`)**: `15` requests per `15` minutes per IP — prevents contact-form spam while allowing normal customer inquiries.
+  - **`/api/orders` (`ordersLimiter`)**: `120` requests per `15` minutes per IP — protects checkout, stock-mutation, and India Post PIN verification routes from flooding without hindering normal order history/details browsing.
+  - All limiters return standardized `RateLimit-*` (`draft-6`) headers (`standardHeaders: true`, `legacyHeaders: false`) and consistent JSON `429` error responses: `{ success: false, code: 'RATE_LIMIT_EXCEEDED', message }`.
+  - `/api/health` and `/api/products` remain unthrottled by these sensitive-route limiters so health checks and catalog browsing are unaffected.
+
+### 4. Request Payload Size Limits
+- `express.json({ limit: '1mb' })` is preserved.
+- `express.urlencoded({ extended: true, limit: '100kb' })` adds an explicit `100kb` upper bound for URL-encoded bodies.
+- The centralized error handler in `backend/src/app.js` checks `err.statusCode || err.status` so oversized payloads (`entity.too.large`) consistently return HTTP `413` JSON rather than `500`.
+
+### 5. Verification Results (`backend/tests/security.test.js` & Full Backend Suite)
+- **`npm test` in `backend/`**: **44/44 tests passed across 5 suites** (`auth.test.js`: 9, `contact.test.js`: 2, `orders.test.js`: 22, `products.test.js`: 6, `security.test.js`: 5), verifying Helmet headers + CORS compatibility, bounded `trust proxy` resolution, independent `429` JSON responses on `/api/auth/*`, `/api/contact`, and `/api/orders`, `X-Forwarded-For` spoofing resistance, and `413` JSON payload limit enforcement.
+
+### 6. Security Hardening Interview Questions & Answers
+- **Q1. Why is `app.set('trust proxy', true)` dangerous when using `express-rate-limit`?**
+  - **Answer:** With `trust proxy: true`, Express treats the leftmost client-supplied `X-Forwarded-For` entry as `req.ip`. Any attacker can rotate `X-Forwarded-For: 203.0.113.x` on each request to bypass IP rate limits entirely. Setting `trust proxy` to `false` (no proxy) or `1` (single reverse proxy) restricts Express to the real socket peer or the single trusted proxy hop.
+- **Q2. Why use separate rate limiters for `/api/auth/*`, `/api/contact`, and `/api/orders` instead of a single global limiter?**
+  - **Answer:** A single global limit either throttles normal storefront usage (or breaks checkout after browsing) or leaves sensitive endpoints like `/api/auth/login` and `/api/contact` overly permissive. Separate limiters give each endpoint a tailored quota and prevent exhausting `/api/contact` from blocking `/api/auth` or `/api/orders`.
+- **Q3. Why set `Cross-Origin-Resource-Policy: cross-origin` in Helmet for this backend?**
+  - **Answer:** H&B Fashion runs the Vite frontend (`CLIENT_URL`, e.g., `http://localhost:5173`) on a separate origin from the Express JSON API (`http://localhost:5000`). Keeping Helmet's default `same-origin` CORP header can block cross-origin resource reads in stricter browser contexts, whereas `cross-origin` works smoothly alongside our explicit `CLIENT_URL` CORS allowlist while retaining `nosniff`, `X-Frame-Options`, CSP, HSTS, and `X-Powered-By` removal.
+
+---
+
+## 25. Signup UX Inline Feedback & React ErrorBoundary
+
+This section documents the non-blocking Signup feedback flow (`frontend/src/utils/authFeedback.js`, `Signup.jsx`, `Login.jsx`) and the application-level `ErrorBoundary` (`frontend/src/Components/ErrorBoundary.jsx`, `frontend/src/utils/errorBoundaryHelpers.js`, `App.jsx`).
+
+### 1. Accessible Inline Feedback in Signup & Login
+- **Problem Replaced**: `Signup.jsx` previously blocked the browser thread with `window.alert(...)` on successful registration.
+- **Inline Live-Region Feedback**:
+  - `submitSignupForm` (`frontend/src/utils/authFeedback.js`) validates inputs, calls `postAuth('signup', ...)`, and returns normalized `{ ok, kind, message, loginNotice }` results without browser dialogs.
+  - `Signup.jsx` renders an `.auth-feedback` banner (`is-success` / `is-error`) with `role="status"` (`aria-live="polite"`) for success and `role="alert"` (`aria-live="assertive"`) for validation/API errors.
+  - While the `1200ms` redirect timer is active (cleaned up on unmount via `useEffect`), inputs and submit buttons remain disabled (`isFormBusy`) alongside `submittingRef` to block duplicate submissions, and `Login.jsx` displays the handed-off `location.state.notice` banner inline.
+
+### 2. React `ErrorBoundary` Architecture
+- **Placement (`frontend/src/App.jsx`)**:
+  - A single `<ErrorBoundary resetKey={location.key} onGoHome={() => navigate('/')}>` wraps `<Routes>` inside `<main id="main-content">` (within `<BrowserRouter>`, `AuthProvider`, `CartProvider`, and `WishlistProvider`).
+  - Keeping `Header`, `Footer`, `MobileBottomNav`, and context providers outside the boundary preserves navigation and auth sessions when a page component throws, and updating `resetKey={location.key}` automatically recovers the boundary when the user navigates to another route.
+- **Lifecycle Hooks (`frontend/src/Components/ErrorBoundary.jsx`, `errorBoundaryHelpers.js`)**:
+  - `static getDerivedStateFromError()` transitions state purely to `{ hasError: true }` during React's render phase so the fallback UI renders cleanly without storing sensitive error payloads in component state.
+  - `componentDidCatch(error, errorInfo)` runs in the commit phase and delegates to `logErrorBoundaryFailure()`, which logs `error` and `errorInfo.componentStack` **only** in development (`import.meta.env?.DEV`) and never leaks stack traces to production users.
+- **Recovery Actions**:
+  - **Try Again** (`type="button"`) resets `{ hasError: false }` to re-attempt rendering.
+  - **Go to Home** (`type="button"`) resets boundary state and navigates cleanly to `/`.
+
+### 3. ErrorBoundary vs. `try/catch` (Interview Reference)
+- **`try/catch`** handles **imperative** JavaScript execution in event handlers (`onClick`, `onSubmit`), `async`/`await` API calls, and utility functions—React cannot catch errors inside async callbacks or event handlers with an ErrorBoundary.
+- **`ErrorBoundary`** (`getDerivedStateFromError` + `componentDidCatch`) handles **declarative React rendering/lifecycle** errors in descendant components (during render, constructors, and lifecycle methods) that `try/catch` around JSX (`return <ErrorBoundary>...</ErrorBoundary>`) cannot catch because JSX only creates element descriptors while React invokes the child render functions later.
+- In H&B Fashion, both are paired: `try/catch` (and `authFeedback.js` / `orderApi.js` / `useProductCatalog.js`) handles API/event errors inline, while `ErrorBoundary` catches unexpected render crashes.
+
+
+
 

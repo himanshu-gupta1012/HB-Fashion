@@ -17,6 +17,9 @@ const Login = () => {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [notice, setNotice] = useState(() =>
+        typeof location.state?.notice === 'string' ? location.state.notice : ''
+    );
 
     const redirectTo = resolvePostLoginRedirect(location.state);
 
@@ -87,20 +90,41 @@ const Login = () => {
                 <h1>Welcome Back</h1>
                 <p>Login to your H&B Fashion account</p>
 
+                {notice && (
+                    <div
+                        className="auth-feedback is-success"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {notice}
+                    </div>
+                )}
+
+                <label htmlFor="login-email" className="sr-only">
+                    Email Address
+                </label>
                 <input
+                    id="login-email"
                     type="email"
                     placeholder="Enter Email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => {
                         setEmail(e.target.value);
                         if (error) setError('');
+                        if (notice) setNotice('');
                     }}
                     required
                 />
 
+                <label htmlFor="login-password" className="sr-only">
+                    Password
+                </label>
                 <input
+                    id="login-password"
                     type="password"
                     placeholder="Enter Password"
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => {
                         setPassword(e.target.value);
@@ -110,9 +134,9 @@ const Login = () => {
                 />
 
                 {error && (
-                    <p role="alert" style={{ color: '#b91c1c', fontWeight: 500 }}>
+                    <div className="auth-feedback is-error" role="alert" aria-live="assertive">
                         {error}
-                    </p>
+                    </div>
                 )}
 
                 <button type="submit" disabled={loading}>
