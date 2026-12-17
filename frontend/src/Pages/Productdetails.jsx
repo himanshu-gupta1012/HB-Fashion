@@ -84,9 +84,11 @@ const ProductDetailsView = ({ product }) => {
 
             <div className="product-details-card">
                 <div className="product-details-image">
-                    <span className="product-details-discount">
-                        {product.discount}
-                    </span>
+                    {product.discount && (
+                        <span className="product-details-discount">
+                            {product.discount}
+                        </span>
+                    )}
                     <img src={product.image} alt={product.name} />
                 </div>
 
@@ -96,10 +98,14 @@ const ProductDetailsView = ({ product }) => {
 
                     <div className="product-details-price">
                         <strong>₹{product.price}</strong>
-                        <del>₹{product.oldPrice}</del>
-                        <span className="product-details-discount-label">
-                            {product.discount}
-                        </span>
+                        {product.oldPrice > product.price && (
+                            <del>₹{product.oldPrice}</del>
+                        )}
+                        {product.discount && (
+                            <span className="product-details-discount-label">
+                                {product.discount}
+                            </span>
+                        )}
                     </div>
 
                     {stockMeta && (

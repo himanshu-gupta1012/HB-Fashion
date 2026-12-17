@@ -47,6 +47,7 @@ const Checkout = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [stockConflict, setStockConflict] = useState(null);
+    const [unverifiedRazorpayNotice, setUnverifiedRazorpayNotice] = useState(null);
 
     const hasEditedAddressRef = useRef(false);
     const submittingRef = useRef(false);
@@ -115,6 +116,7 @@ const Checkout = () => {
         });
         if (error) setError('');
         if (stockConflict) setStockConflict(null);
+        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
     };
 
     const handleStateChange = (e) => {
@@ -126,6 +128,7 @@ const Checkout = () => {
         });
         if (error) setError('');
         if (stockConflict) setStockConflict(null);
+        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
     };
 
     const handleSelectSavedAddress = (address) => {
@@ -135,6 +138,7 @@ const Checkout = () => {
         setFormData((prev) => mapSavedAddressToCheckoutForm(address, user, prev));
         if (error) setError('');
         if (stockConflict) setStockConflict(null);
+        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
     };
 
     const handleSelectNewAddress = () => {
@@ -144,6 +148,7 @@ const Checkout = () => {
         setFormData((prev) => mapSavedAddressToCheckoutForm(null, user, prev));
         if (error) setError('');
         if (stockConflict) setStockConflict(null);
+        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
     };
 
     const handleSubmit = async (e) => {
@@ -190,6 +195,7 @@ const Checkout = () => {
 
         setError('');
         setStockConflict(null);
+        setUnverifiedRazorpayNotice(null);
         submittingRef.current = true;
         setLoading(true);
 
@@ -225,7 +231,12 @@ const Checkout = () => {
             }
 
             if (!result.ok) {
-                if (result.conflictDetails) {
+                if (result.unverifiedDemo) {
+                    setUnverifiedRazorpayNotice({
+                        paymentId: result.paymentId || null,
+                        message: result.message
+                    });
+                } else if (result.conflictDetails) {
                     setStockConflict(result.conflictDetails);
                 } else {
                     setError(result.message || 'Unable to place order. Please try again.');
@@ -455,6 +466,7 @@ const Checkout = () => {
                                     onChange={() => {
                                         setPaymentMethod('COD');
                                         if (error) setError('');
+                                        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
                                     }}
                                     disabled={loading}
                                 />
@@ -475,6 +487,7 @@ const Checkout = () => {
                                     onChange={() => {
                                         setPaymentMethod('RAZORPAY');
                                         if (error) setError('');
+                                        if (unverifiedRazorpayNotice) setUnverifiedRazorpayNotice(null);
                                     }}
                                     disabled={loading}
                                 />
@@ -511,6 +524,31 @@ const Checkout = () => {
                             <Link to="/cart" className="checkout-return-cart-link">
                                 Return to Cart to Adjust Quantities
                             </Link>
+                        </div>
+                    )}
+
+                    {unverifiedRazorpayNotice && (
+                        <div className="checkout-razorpay-unverified" role="status" aria-live="polite">
+                            <strong>
+                                Razorpay Test Checkout Preview Completed (Unverified)
+                            </strong>
+                            <p>{unverifiedRazorpayNotice.message}</p>
+                            {unverifiedRazorpayNotice.paymentId && (
+                                <p className="checkout-razorpay-unverified-id">
+                                    Unverified Razorpay Callback Payment ID:{' '}
+                                    <code>{unverifiedRazorpayNotice.paymentId}</code>
+                                </p>
+                            )}
+                            <button
+                                type="button"
+                                className="checkout-switch-cod-btn"
+                                onClick={() => {
+                                    setPaymentMethod('COD');
+                                    setUnverifiedRazorpayNotice(null);
+                                }}
+                            >
+                                Switch to Cash on Delivery (COD)
+                            </button>
                         </div>
                     )}
 

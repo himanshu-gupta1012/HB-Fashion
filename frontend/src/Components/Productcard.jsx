@@ -49,9 +49,11 @@ const Productcard = ({ product }) => {
                     <FiHeart aria-hidden="true" />
                 </button>
 
-                <span className="discount">
-                    {product.discount}
-                </span>
+                {product.discount && (
+                    <span className="discount">
+                        {product.discount}
+                    </span>
+                )}
 
                 <Link
                     to={productUrl}
@@ -82,7 +84,9 @@ const Productcard = ({ product }) => {
 
                 <div className="price">
                     <strong>₹{product.price}</strong>
-                    <del>₹{product.oldPrice}</del>
+                    {product.oldPrice > product.price && (
+                        <del>₹{product.oldPrice}</del>
+                    )}
                 </div>
 
                 <button

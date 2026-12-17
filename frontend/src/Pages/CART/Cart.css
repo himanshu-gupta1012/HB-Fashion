@@ -1,4 +1,6 @@
 .cart-page {
+    position: relative;
+    z-index: 1;
     width: 100%;
     min-height: calc(100vh - 75px);
     background: #f8f9fb;
@@ -351,6 +353,7 @@
 .cart-summary-card {
     position: sticky;
     top: 100px;
+    z-index: 1;
     background: #ffffff;
     border: 1px solid #eeeeee;
     border-radius: 8px;

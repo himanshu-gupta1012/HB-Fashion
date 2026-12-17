@@ -135,4 +135,32 @@ describe('Frontend Accessibility Improvements', () => {
         assert.match(indexCss, /:focus-visible\s*\{/);
         assert.match(animationsCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
     });
+
+    it('keeps fixed Header above cart, product cards, dropdowns, and mobile bottom nav in z-index hierarchy', () => {
+        const headerCss = readSrc('Components/Header.css');
+        const cartCss = readSrc('Pages/CART/Cart.css');
+        const customSelectCss = readSrc('Components/CustomSelect.css');
+        const mobileNavCss = readSrc('Components/MobileBottomNav.css');
+        const indexCss = readSrc('index.css');
+
+        const extractZ = (css, selectorPattern) => {
+            const match = css.match(new RegExp(`${selectorPattern}[\\s\\S]*?z-index:\\s*(\\d+);`));
+            return match ? Number(match[1]) : null;
+        };
+
+        const headerZ = extractZ(headerCss, '\\.header');
+        const profileDropdownZ = extractZ(headerCss, '\\.profile-dropdown');
+        const cartPageZ = extractZ(cartCss, '\\.cart-page');
+        const cartSummaryZ = extractZ(cartCss, '\\.cart-summary-card');
+        const customSelectZ = extractZ(customSelectCss, '\\.custom-select-menu');
+        const mobileNavZ = extractZ(mobileNavCss, '\\.mobile-bottom-nav');
+        const skipLinkZ = extractZ(indexCss, '\\.skip-to-content');
+
+        assert.ok(headerZ !== null && headerZ > cartPageZ);
+        assert.ok(headerZ > cartSummaryZ);
+        assert.ok(headerZ > customSelectZ);
+        assert.ok(headerZ > mobileNavZ);
+        assert.ok(profileDropdownZ >= headerZ);
+        assert.ok(skipLinkZ > headerZ);
+    });
 });

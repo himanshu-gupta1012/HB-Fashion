@@ -45,7 +45,7 @@
     height: 100%;
 }
 
-.product-image img {
+.product-card:hover .product-image img {
     transform: scale(1.06);
 }
 

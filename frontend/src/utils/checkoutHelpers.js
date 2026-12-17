@@ -308,48 +308,60 @@ const defaultOpenRazorpayModal = (options) =>
             resolve(outcome);
         };
 
-        const instance = new window.Razorpay({
-            ...options,
-            handler: (response) => {
-                finish({ status: 'authorized', response });
-            },
-            modal: {
-                ondismiss: () => {
-                    finish({
-                        status: 'cancelled',
-                        message:
-                            'Payment was cancelled. Your cart is still intact — you can retry or switch to Cash on Delivery.'
-                    });
+        try {
+            const instance = new window.Razorpay({
+                ...options,
+                handler: (response) => {
+                    finish({ status: 'authorized', response });
+                },
+                modal: {
+                    ondismiss: () => {
+                        finish({
+                            status: 'cancelled',
+                            message:
+                                'Payment was cancelled. Your cart is still intact — you can retry or switch to Cash on Delivery.'
+                        });
+                    }
                 }
-            }
-        });
+            });
 
-        if (typeof instance.on === 'function') {
-            instance.on('payment.failed', (failure) => {
-                finish({
-                    status: 'failed',
-                    message:
-                        failure?.error?.description ||
-                        'Online payment failed. Please try again or choose Cash on Delivery (COD).'
+            if (typeof instance.on === 'function') {
+                instance.on('payment.failed', (failure) => {
+                    finish({
+                        status: 'failed',
+                        message:
+                            failure?.error?.description ||
+                            'Online payment failed. Please try again or choose Cash on Delivery (COD).'
+                    });
                 });
+            }
+
+            instance.open();
+        } catch (err) {
+            finish({
+                status: 'error',
+                message:
+                    err?.message ||
+                    'Razorpay Checkout failed to initialize. Please use Cash on Delivery (COD).'
             });
         }
-
-        instance.open();
     });
 
 /**
  * Orchestrates Razorpay Test Mode checkout:
  * 1. Live stock pre-check
- * 2. Server-calculated Razorpay order creation
+ * 2. Server-calculated Razorpay order creation (when backend Key ID & Key Secret are configured)
+ *    OR frontend-only Test Mode popup fallback when backend returns PAYMENT_GATEWAY_NOT_CONFIGURED
+ *    and a valid `rzp_test_...` public Key ID is configured
  * 3. Checkout.js modal execution
- * 4. Backend HMAC-SHA256 verification & order creation (cart cleared ONLY on verified success)
+ * 4. Backend HMAC-SHA256 verification & order creation (cart cleared ONLY on verified backend success)
  */
 export const submitRazorpayCheckout = async ({
     cartItems,
     token,
     orderPayload,
     user,
+    publicKeyId: explicitPublicKeyId,
     fetchProductByIdImpl = fetchProductById,
     createPaymentOrderImpl = createRazorpayPaymentOrder,
     verifyPaymentImpl = verifyRazorpayPayment,
@@ -380,7 +392,13 @@ export const submitRazorpayCheckout = async ({
         };
     }
 
+    const configuredTestKeyId =
+        (typeof explicitPublicKeyId === 'string' && explicitPublicKeyId.trim()) ||
+        (import.meta.env?.VITE_RAZORPAY_KEY_ID?.trim() || '');
+
     let gatewayOrder;
+    let isUnverifiedFrontendDemo = false;
+
     try {
         gatewayOrder = await createPaymentOrderImpl(token, orderPayload, { signal });
     } catch (err) {
@@ -406,23 +424,75 @@ export const submitRazorpayCheckout = async ({
                 conflictDetails
             };
         }
-        return {
-            ok: false,
-            stage: 'create-order',
-            status: err?.status,
-            code: err?.code,
-            message:
-                err?.message ||
-                'Unable to initiate online payment. You can still place your order using Cash on Delivery (COD).',
-            conflictDetails: null
+
+        const canUseTestPopupFallback =
+            err?.status === 503 &&
+            err?.code === 'PAYMENT_GATEWAY_NOT_CONFIGURED' &&
+            configuredTestKeyId.startsWith('rzp_test_');
+
+        if (!canUseTestPopupFallback) {
+            return {
+                ok: false,
+                stage: 'create-order',
+                status: err?.status,
+                code: err?.code,
+                message:
+                    configuredTestKeyId.startsWith('rzp_live_')
+                        ? 'Live Razorpay keys are not permitted. Configure a Razorpay Test Mode Key ID (rzp_test_...) only.'
+                        : err?.message ||
+                          'Unable to initiate online payment. You can still place your order using Cash on Delivery (COD).',
+                conflictDetails: null
+            };
+        }
+
+        const fallbackTotalInr = Array.isArray(cartItems)
+            ? cartItems.reduce((sum, item) => {
+                  const unitPrice = Number(item?.price) || 0;
+                  const qty = Number.isFinite(Number(item?.quantity)) && Number(item?.quantity) >= 1
+                      ? Math.floor(Number(item.quantity))
+                      : 1;
+                  return sum + unitPrice * qty;
+              }, 0)
+            : 0;
+        const fallbackAmountPaise = Math.round(fallbackTotalInr * 100);
+
+        if (!Number.isInteger(fallbackAmountPaise) || fallbackAmountPaise < 100) {
+            return {
+                ok: false,
+                stage: 'create-order',
+                message: 'Order total must be at least ₹1 for Razorpay Test Checkout.',
+                conflictDetails: null
+            };
+        }
+
+        isUnverifiedFrontendDemo = true;
+        gatewayOrder = {
+            keyId: configuredTestKeyId,
+            amount: fallbackAmountPaise,
+            currency: 'INR',
+            razorpayOrderId: null
         };
     }
 
     const publicKeyId =
         (typeof gatewayOrder?.keyId === 'string' && gatewayOrder.keyId.trim()) ||
-        (import.meta.env?.VITE_RAZORPAY_KEY_ID?.trim() || '');
+        configuredTestKeyId;
 
-    if (!publicKeyId || !gatewayOrder?.razorpayOrderId || !gatewayOrder?.amount) {
+    if (publicKeyId.startsWith('rzp_live_')) {
+        return {
+            ok: false,
+            stage: 'create-order',
+            message:
+                'Live Razorpay keys are not permitted. Configure a Razorpay Test Mode Key ID (rzp_test_...) only.',
+            conflictDetails: null
+        };
+    }
+
+    if (
+        !publicKeyId ||
+        !gatewayOrder?.amount ||
+        (!isUnverifiedFrontendDemo && !gatewayOrder?.razorpayOrderId)
+    ) {
         return {
             ok: false,
             stage: 'create-order',
@@ -444,13 +514,15 @@ export const submitRazorpayCheckout = async ({
         };
     }
 
-    const modalResult = await openRazorpayModalImpl({
+    const modalOptions = {
         key: publicKeyId,
         amount: gatewayOrder.amount,
         currency: gatewayOrder.currency || 'INR',
         name: 'H&B Fashion',
-        description: 'Order Payment (Test Mode)',
-        order_id: gatewayOrder.razorpayOrderId,
+        description: isUnverifiedFrontendDemo
+            ? 'Test Mode Checkout Preview (Unverified — No Server Order)'
+            : 'Order Payment (Test Mode)',
+        ...(gatewayOrder.razorpayOrderId ? { order_id: gatewayOrder.razorpayOrderId } : {}),
         prefill: {
             name: orderPayload?.shippingAddress?.fullName || user?.name || '',
             email: orderPayload?.shippingAddress?.email || user?.email || '',
@@ -459,7 +531,9 @@ export const submitRazorpayCheckout = async ({
         theme: {
             color: '#222222'
         }
-    });
+    };
+
+    const modalResult = await openRazorpayModalImpl(modalOptions);
 
     if (modalResult?.status !== 'authorized' || !modalResult?.response) {
         return {
@@ -469,6 +543,24 @@ export const submitRazorpayCheckout = async ({
             message:
                 modalResult?.message ||
                 'Payment was not completed. Your cart items are still saved.',
+            conflictDetails: null
+        };
+    }
+
+    if (isUnverifiedFrontendDemo) {
+        const paymentId =
+            typeof modalResult.response?.razorpay_payment_id === 'string'
+                ? modalResult.response.razorpay_payment_id.trim()
+                : '';
+
+        return {
+            ok: false,
+            unverifiedDemo: true,
+            stage: 'unverified-callback',
+            paymentId: paymentId || null,
+            message: paymentId
+                ? `Razorpay Test Checkout callback returned Payment ID ${paymentId}, but this transaction is UNVERIFIED and NOT captured because the backend Razorpay Key Secret is not configured. No paid order was created and your cart was kept intact. Use Cash on Delivery (COD) to place a real order.`
+                : 'Razorpay Test Checkout callback executed, but this transaction is UNVERIFIED and NOT captured because the backend Razorpay Key Secret is not configured. No paid order was created and your cart was kept intact. Use Cash on Delivery (COD) to place a real order.',
             conflictDetails: null
         };
     }

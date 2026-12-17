@@ -20,37 +20,50 @@ const originalFetch = globalThis.fetch;
 let server;
 let baseUrl;
 
+const isPincodeDirectoryUrl = (urlStr) =>
+    urlStr.startsWith('https://aniket-thapa.github.io/india-pincode-api/pincodes/') ||
+    urlStr.startsWith('https://cdn.jsdelivr.net/gh/aniket-thapa/india-pincode-api@main/pincodes/');
+
+const extractPincodeFromUrl = (urlStr) => urlStr.split('/').pop().replace(/\.json$/i, '');
+
 const stubPostalDirectory = () => {
     globalThis.fetch = async (url, init) => {
         const urlStr = String(url);
-        if (urlStr.startsWith('https://api.postalpincode.in/pincode/')) {
-            const pincode = urlStr.split('/').pop();
+        if (isPincodeDirectoryUrl(urlStr)) {
+            const pincode = extractPincodeFromUrl(urlStr);
             if (pincode === '560038') {
                 return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ District: 'Bengaluru', Block: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
+                    JSON.stringify({
+                        state: 'KARNATAKA',
+                        district: 'BENGALURU URBAN',
+                        offices: [
+                            {
+                                officeName: 'Indiranagar S.O (Bengaluru)',
+                                stateName: 'KARNATAKA',
+                                districtName: 'BENGALURU URBAN'
+                            }
+                        ]
+                    }),
                     { status: 200, headers: { 'Content-Type': 'application/json' } }
                 );
             }
             if (pincode === '226001') {
                 return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ District: 'Lucknow', Block: 'Lucknow', State: 'Uttar Pradesh' }]
-                        }
-                    ]),
+                    JSON.stringify({
+                        state: 'UTTAR PRADESH',
+                        district: 'LUCKNOW',
+                        offices: [
+                            {
+                                officeName: 'Lucknow GPO',
+                                stateName: 'UTTAR PRADESH',
+                                districtName: 'LUCKNOW'
+                            }
+                        ]
+                    }),
                     { status: 200, headers: { 'Content-Type': 'application/json' } }
                 );
             }
-            return new Response(JSON.stringify([{ Status: 'Error', PostOffice: null }]), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' }
-            });
+            return new Response('Not Found', { status: 404 });
         }
         return originalFetch(url, init);
     };

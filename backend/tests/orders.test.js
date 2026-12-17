@@ -18,6 +18,59 @@ const testMongoUri = baseMongoUri.replace(/\/([^/?]+)(\?.*)?$/, '/hb-fashion-ord
 const originalJwtSecret = process.env.JWT_SECRET;
 const originalFetch = globalThis.fetch;
 
+const isPincodeDirectoryUrl = (urlStr) =>
+    urlStr.startsWith('https://aniket-thapa.github.io/india-pincode-api/pincodes/') ||
+    urlStr.startsWith('https://cdn.jsdelivr.net/gh/aniket-thapa/india-pincode-api@main/pincodes/');
+
+const POSTAL_DIRECTORY_FIXTURES = {
+    '560038': {
+        state: 'KARNATAKA',
+        district: 'BENGALURU URBAN',
+        offices: [{ officeName: 'Indiranagar', stateName: 'KARNATAKA', districtName: 'BENGALURU URBAN' }]
+    },
+    '226001': {
+        state: 'UTTAR PRADESH',
+        district: 'LUCKNOW',
+        offices: [{ officeName: 'Lucknow GPO', stateName: 'UTTAR PRADESH', districtName: 'LUCKNOW' }]
+    },
+    '276001': {
+        state: 'UTTAR PRADESH',
+        district: 'AZAMGARH',
+        offices: [{ officeName: 'Azamgarh HO', stateName: 'UTTAR PRADESH', districtName: 'AZAMGARH' }]
+    },
+    '110001': {
+        state: 'DELHI',
+        district: 'NEW DELHI',
+        offices: [{ officeName: 'Connaught Place', stateName: 'DELHI', districtName: 'NEW DELHI' }]
+    },
+    '400001': {
+        state: 'MAHARASHTRA',
+        district: 'MUMBAI',
+        offices: [
+            { officeName: 'Mumbai GPO', stateName: 'MAHARASHTRA', districtName: 'MUMBAI' },
+            { officeName: 'Alibag', stateName: 'MAHARASHTRA', districtName: 'RAIGARH(MH)' }
+        ]
+    }
+};
+
+const stubPostalDirectory = () => {
+    globalThis.fetch = async (url, options) => {
+        const urlStr = String(url);
+        if (isPincodeDirectoryUrl(urlStr)) {
+            const pincode = urlStr.split('/').pop().replace(/\.json$/i, '');
+            const payload = POSTAL_DIRECTORY_FIXTURES[pincode];
+            if (payload) {
+                return new Response(JSON.stringify(payload), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' }
+                });
+            }
+            return new Response('Not Found', { status: 404 });
+        }
+        return originalFetch(url, options);
+    };
+};
+
 let server;
 let baseUrl;
 
@@ -86,7 +139,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     beforeEach(async () => {
-        globalThis.fetch = originalFetch;
+        stubPostalDirectory();
         clearPincodeCache();
         await Order.deleteMany({});
         await User.deleteMany({});
@@ -470,7 +523,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
 
         // Upstream 503 / unavailable simulation on POST /api/orders
         globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
+            if (isPincodeDirectoryUrl(String(url))) {
                 return new Response('Service Unavailable', { status: 503 });
             }
             return originalFetch(url, options);
@@ -774,7 +827,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
         assert.equal(await Order.countDocuments({}), 0);
 
         globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
+            if (isPincodeDirectoryUrl(String(url))) {
                 return new Response('Service Unavailable', { status: 503 });
             }
             return originalFetch(url, options);
@@ -869,27 +922,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('prevents overselling during concurrent orders for the same product', async () => {
-        // Stub external India Post API so concurrent requests hit MongoDB simultaneously without HTTP rate-limit jitter
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [
-                                {
-                                    Name: 'Indiranagar',
-                                    District: 'Bengaluru',
-                                    State: 'Karnataka'
-                                }
-                            ]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const users = await Promise.all([
             createUserAndLogin('concurrent1@example.com', 'C1'),
@@ -956,20 +989,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('cancels placed and confirmed orders and restores product stock', async () => {
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ Name: 'Indiranagar', District: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const { token } = await createUserAndLogin('cancelok@example.com');
         await Product.updateOne({ productId: 1 }, { $set: { stock: 10 } });
@@ -1026,20 +1046,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('restricts cancellation to the order owner and handles unknown/invalid order IDs', async () => {
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ Name: 'Indiranagar', District: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const owner = await createUserAndLogin('cancelowner@example.com', 'Owner');
         const other = await createUserAndLogin('cancelother@example.com', 'Other');
@@ -1090,20 +1097,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('rejects cancellation for shipped, delivered, or already cancelled orders without changing stock', async () => {
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ Name: 'Indiranagar', District: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const { token } = await createUserAndLogin('noncancellable@example.com');
         await Product.updateOne({ productId: 1 }, { $set: { stock: 10 } });
@@ -1144,20 +1138,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('restores stock only once when two cancellation requests run concurrently', async () => {
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ Name: 'Indiranagar', District: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const { token } = await createUserAndLogin('concurrentcancel@example.com');
         await Product.updateOne({ productId: 1 }, { $set: { stock: 10 } });
@@ -1186,20 +1167,7 @@ describe('Order Management System (OMS) Phase 1 API', () => {
     });
 
     it('aggregates stock restoration across multiple sizes of the same product', async () => {
-        globalThis.fetch = async (url, options) => {
-            if (String(url).startsWith('https://api.postalpincode.in/')) {
-                return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ Name: 'Indiranagar', District: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
-                    { status: 200, headers: { 'Content-Type': 'application/json' } }
-                );
-            }
-            return originalFetch(url, options);
-        };
+        stubPostalDirectory();
 
         const { token } = await createUserAndLogin('multisizerestore@example.com');
         await Product.updateOne({ productId: 101 }, { $set: { stock: 9 } });

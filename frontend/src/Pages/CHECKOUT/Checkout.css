@@ -274,6 +274,53 @@
     font-size: 14px;
 }
 
+.checkout-razorpay-unverified {
+    padding: 14px 16px;
+    border-radius: 6px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    color: #78350f;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.checkout-razorpay-unverified strong {
+    font-size: 14.5px;
+    color: #92400e;
+}
+
+.checkout-razorpay-unverified p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+.checkout-razorpay-unverified-id code {
+    font-weight: 600;
+    background: rgba(180, 83, 9, 0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.checkout-form .checkout-switch-cod-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 8px 14px;
+    border-radius: 5px;
+    border: none;
+    background: #222;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.checkout-form .checkout-switch-cod-btn:hover {
+    background: #b18a55;
+}
+
 .checkout-stock-conflict {
     padding: 14px 16px;
     border-radius: 6px;

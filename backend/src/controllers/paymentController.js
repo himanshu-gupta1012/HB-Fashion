@@ -55,6 +55,16 @@ const getRazorpayConfig = () => {
         };
     }
 
+    if (!keyId.startsWith('rzp_test_')) {
+        return {
+            ok: false,
+            status: 500,
+            code: 'INVALID_PAYMENT_KEY_MODE',
+            message:
+                'Invalid Razorpay Key ID format. Configure a valid Razorpay Test Mode Key ID (rzp_test_...).'
+        };
+    }
+
     return { ok: true, keyId, keySecret };
 };
 
@@ -470,18 +480,36 @@ export const createRazorpayOrder = async (req, res) => {
         if (idempotencyKey) {
             const existingAttempt = await PaymentAttempt.findOne({
                 user: req.user._id,
-                idempotencyKey,
-                status: 'created',
-                amountPaise
+                idempotencyKey
             });
             if (existingAttempt) {
-                return res.status(200).json({
-                    success: true,
-                    keyId: config.keyId,
-                    razorpayOrderId: existingAttempt.gatewayOrderId,
-                    amount: existingAttempt.amountPaise,
-                    totalAmount: existingAttempt.totalAmount,
-                    currency: existingAttempt.currency
+                if (
+                    existingAttempt.status === 'created' &&
+                    existingAttempt.amountPaise === amountPaise
+                ) {
+                    return res.status(200).json({
+                        success: true,
+                        keyId: config.keyId,
+                        razorpayOrderId: existingAttempt.gatewayOrderId,
+                        amount: existingAttempt.amountPaise,
+                        totalAmount: existingAttempt.totalAmount,
+                        currency: existingAttempt.currency
+                    });
+                }
+
+                if (existingAttempt.status === 'paid') {
+                    return res.status(409).json({
+                        success: false,
+                        code: 'PAYMENT_ALREADY_VERIFIED',
+                        message: 'This payment request has already been completed.'
+                    });
+                }
+
+                return res.status(409).json({
+                    success: false,
+                    code: 'IDEMPOTENCY_KEY_CONFLICT',
+                    message:
+                        'This checkout session has expired or changed. Please retry payment to start a fresh attempt.'
                 });
             }
         }

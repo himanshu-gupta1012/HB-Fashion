@@ -188,6 +188,37 @@ describe('submitRazorpayCheckout & COD payment method integration', () => {
         assert.equal(verifyCalled, false);
         assert.equal(cleared, false);
 
+        const failedRes = await submitRazorpayCheckout({
+            cartItems: sampleCart,
+            token: 'jwt-tok',
+            orderPayload: { items: [{ productId: 1, quantity: 2 }], shippingAddress: sampleAddress },
+            fetchProductByIdImpl: async () => ({
+                product: { id: 1, name: 'Classic Cotton T-Shirt', isActive: true, stock: 10 }
+            }),
+            createPaymentOrderImpl: async () => ({
+                keyId: 'rzp_test_public',
+                razorpayOrderId: 'order_rzp_1',
+                amount: 159800
+            }),
+            loadRazorpayScriptImpl: async () => true,
+            openRazorpayModalImpl: async () => ({
+                status: 'failed',
+                message: 'Payment declined by test bank.'
+            }),
+            verifyPaymentImpl: async () => {
+                verifyCalled = true;
+                return {};
+            },
+            clearCart: () => {
+                cleared = true;
+            }
+        });
+        assert.equal(failedRes.ok, false);
+        assert.equal(failedRes.cancelled, false);
+        assert.equal(failedRes.stage, 'payment');
+        assert.equal(verifyCalled, false);
+        assert.equal(cleared, false);
+
         const scriptFailRes = await submitRazorpayCheckout({
             cartItems: sampleCart,
             token: 'jwt-tok',
@@ -278,5 +309,108 @@ describe('submitRazorpayCheckout & COD payment method integration', () => {
         assert.match(checkoutSource, /value="RAZORPAY"/);
         assert.match(checkoutSource, /submittingRef\.current/);
         assert.doesNotMatch(checkoutSource, /RAZORPAY_KEY_SECRET/);
+    });
+
+    it('opens Razorpay Test Checkout popup with Test Key ID when backend lacks Key Secret, never marks paid or clears cart', async () => {
+        let cleared = false;
+        let verifyCalled = false;
+        let capturedModalOptions = null;
+
+        const createOrderMissingSecret = async () => {
+            const err = new Error(
+                'Online payment is currently unavailable because Razorpay Test Mode is not configured.'
+            );
+            err.status = 503;
+            err.code = 'PAYMENT_GATEWAY_NOT_CONFIGURED';
+            throw err;
+        };
+
+        // 1. Live key IDs must be rejected
+        let modalOpenedForLiveKey = false;
+        const liveRejected = await submitRazorpayCheckout({
+            cartItems: sampleCart,
+            token: 'jwt-tok',
+            publicKeyId: 'rzp_live_forbidden_key',
+            orderPayload: { items: [{ productId: 1, quantity: 2 }], shippingAddress: sampleAddress },
+            fetchProductByIdImpl: async () => ({
+                product: { id: 1, name: 'Classic Cotton T-Shirt', isActive: true, stock: 10 }
+            }),
+            createPaymentOrderImpl: createOrderMissingSecret,
+            openRazorpayModalImpl: async () => {
+                modalOpenedForLiveKey = true;
+                return { status: 'cancelled' };
+            },
+            clearCart: () => {
+                cleared = true;
+            }
+        });
+        assert.equal(liveRejected.ok, false);
+        assert.equal(liveRejected.stage, 'create-order');
+        assert.equal(modalOpenedForLiveKey, false);
+        assert.equal(cleared, false);
+
+        // 2. Popup cancellation keeps cart intact
+        const cancelledFallback = await submitRazorpayCheckout({
+            cartItems: sampleCart,
+            token: 'jwt-tok',
+            publicKeyId: 'rzp_test_6kz5nGEzi8uXRw',
+            orderPayload: { items: [{ productId: 1, quantity: 2 }], shippingAddress: sampleAddress },
+            fetchProductByIdImpl: async () => ({
+                product: { id: 1, name: 'Classic Cotton T-Shirt', isActive: true, stock: 10 }
+            }),
+            createPaymentOrderImpl: createOrderMissingSecret,
+            loadRazorpayScriptImpl: async () => true,
+            openRazorpayModalImpl: async (opts) => {
+                capturedModalOptions = opts;
+                return { status: 'cancelled', message: 'Payment was cancelled.' };
+            },
+            verifyPaymentImpl: async () => {
+                verifyCalled = true;
+                return {};
+            },
+            clearCart: () => {
+                cleared = true;
+            }
+        });
+        assert.equal(cancelledFallback.ok, false);
+        assert.equal(cancelledFallback.cancelled, true);
+        assert.equal(capturedModalOptions.key, 'rzp_test_6kz5nGEzi8uXRw');
+        assert.equal(capturedModalOptions.amount, 159800);
+        assert.equal(capturedModalOptions.currency, 'INR');
+        assert.equal('order_id' in capturedModalOptions, false);
+        assert.equal(verifyCalled, false);
+        assert.equal(cleared, false);
+
+        // 3. Unverified frontend callback NEVER marks order paid, NEVER verifies, and NEVER clears cart
+        const unverifiedCallback = await submitRazorpayCheckout({
+            cartItems: sampleCart,
+            token: 'jwt-tok',
+            publicKeyId: 'rzp_test_6kz5nGEzi8uXRw',
+            orderPayload: { items: [{ productId: 1, quantity: 2 }], shippingAddress: sampleAddress },
+            fetchProductByIdImpl: async () => ({
+                product: { id: 1, name: 'Classic Cotton T-Shirt', isActive: true, stock: 10 }
+            }),
+            createPaymentOrderImpl: createOrderMissingSecret,
+            loadRazorpayScriptImpl: async () => true,
+            openRazorpayModalImpl: async () => ({
+                status: 'authorized',
+                response: {
+                    razorpay_payment_id: 'pay_test_unverified_1'
+                }
+            }),
+            verifyPaymentImpl: async () => {
+                verifyCalled = true;
+                return {};
+            },
+            clearCart: () => {
+                cleared = true;
+            }
+        });
+        assert.equal(unverifiedCallback.ok, false);
+        assert.equal(unverifiedCallback.unverifiedDemo, true);
+        assert.equal(unverifiedCallback.stage, 'unverified-callback');
+        assert.equal(unverifiedCallback.paymentId, 'pay_test_unverified_1');
+        assert.equal(verifyCalled, false);
+        assert.equal(cleared, false);
     });
 });

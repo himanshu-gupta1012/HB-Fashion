@@ -31,26 +31,34 @@ let appInstance;
 let server;
 let baseUrl;
 
+const isPincodeDirectoryUrl = (urlStr) =>
+    urlStr.startsWith('https://aniket-thapa.github.io/india-pincode-api/pincodes/') ||
+    urlStr.startsWith('https://cdn.jsdelivr.net/gh/aniket-thapa/india-pincode-api@main/pincodes/');
+
+const extractPincodeFromUrl = (urlStr) => urlStr.split('/').pop().replace(/\.json$/i, '');
+
 const stubPostalDirectory = () => {
     globalThis.fetch = async (url, init) => {
         const urlStr = String(url);
-        if (urlStr.startsWith('https://api.postalpincode.in/pincode/')) {
-            const pincode = urlStr.split('/').pop();
+        if (isPincodeDirectoryUrl(urlStr)) {
+            const pincode = extractPincodeFromUrl(urlStr);
             if (pincode === '560038') {
                 return new Response(
-                    JSON.stringify([
-                        {
-                            Status: 'Success',
-                            PostOffice: [{ District: 'Bengaluru', Block: 'Bengaluru', State: 'Karnataka' }]
-                        }
-                    ]),
+                    JSON.stringify({
+                        state: 'KARNATAKA',
+                        district: 'BENGALURU URBAN',
+                        offices: [
+                            {
+                                officeName: 'Indiranagar S.O (Bengaluru)',
+                                stateName: 'KARNATAKA',
+                                districtName: 'BENGALURU URBAN'
+                            }
+                        ]
+                    }),
                     { status: 200, headers: { 'Content-Type': 'application/json' } }
                 );
             }
-            return new Response(JSON.stringify([{ Status: 'Error', PostOffice: null }]), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' }
-            });
+            return new Response('Not Found', { status: 404 });
         }
         return originalFetch(url, init);
     };
@@ -172,7 +180,24 @@ describe('Razorpay Payment Gateway API (TEST MODE ONLY)', () => {
         }
     });
 
-    it('rejects missing or live Razorpay configuration safely without breaking COD checkout', async () => {
+    it('rejects unauthenticated requests, missing, non-test, or live Razorpay configuration safely without breaking COD checkout', async () => {
+        const unauthCreate = await requestJson('POST', '/api/payments/create-order', {
+            body: {
+                items: [{ productId: 1, quantity: 1 }],
+                shippingAddress: validShippingAddress
+            }
+        });
+        assert.equal(unauthCreate.status, 401);
+
+        const unauthVerify = await requestJson('POST', '/api/payments/verify', {
+            body: {
+                razorpay_order_id: 'order_1',
+                razorpay_payment_id: 'pay_1',
+                razorpay_signature: 'sig_1'
+            }
+        });
+        assert.equal(unauthVerify.status, 401);
+
         const { token } = await createUserAndLogin('config.pay@example.com');
 
         process.env.RAZORPAY_KEY_ID = '';
@@ -199,6 +224,18 @@ describe('Razorpay Payment Gateway API (TEST MODE ONLY)', () => {
         assert.equal(liveRes.status, 500);
         assert.equal(liveRes.data.code, 'LIVE_MODE_NOT_ALLOWED');
 
+        process.env.RAZORPAY_KEY_ID = 'invalid_placeholder_key';
+        process.env.RAZORPAY_KEY_SECRET = TEST_KEY_SECRET;
+        const invalidFormatRes = await requestJson('POST', '/api/payments/create-order', {
+            token,
+            body: {
+                items: [{ productId: 1, quantity: 1 }],
+                shippingAddress: validShippingAddress
+            }
+        });
+        assert.equal(invalidFormatRes.status, 500);
+        assert.equal(invalidFormatRes.data.code, 'INVALID_PAYMENT_KEY_MODE');
+
         // COD checkout still works while Razorpay is unconfigured
         process.env.RAZORPAY_KEY_ID = '';
         const codRes = await requestJson('POST', '/api/orders', {
@@ -222,7 +259,11 @@ describe('Razorpay Payment Gateway API (TEST MODE ONLY)', () => {
             orders: {
                 create: async (opts) => {
                     sdkCalls.push(opts);
-                    return { id: 'order_rzp_test_1001', amount: opts.amount, currency: 'INR' };
+                    return {
+                        id: `order_rzp_test_100${sdkCalls.length}`,
+                        amount: opts.amount,
+                        currency: 'INR'
+                    };
                 }
             }
         };
@@ -299,6 +340,43 @@ describe('Razorpay Payment Gateway API (TEST MODE ONLY)', () => {
         // Stock is not deducted before verification
         const p1 = await Product.findOne({ productId: 1 });
         assert.equal(p1.stock, 25);
+
+        // Idempotency key returns existing gateway order without calling SDK again,
+        // and rejects reuse if cart total changes
+        const idemRes1 = await requestJson('POST', '/api/payments/create-order', {
+            token,
+            body: {
+                items: [{ productId: 1, quantity: 1 }],
+                shippingAddress: validShippingAddress,
+                idempotencyKey: 'idem-key-test-1'
+            }
+        });
+        assert.equal(idemRes1.status, 201);
+        assert.equal(sdkCalls.length, 2);
+
+        const idemRes2 = await requestJson('POST', '/api/payments/create-order', {
+            token,
+            body: {
+                items: [{ productId: 1, quantity: 1 }],
+                shippingAddress: validShippingAddress,
+                idempotencyKey: 'idem-key-test-1'
+            }
+        });
+        assert.equal(idemRes2.status, 200);
+        assert.equal(idemRes2.data.razorpayOrderId, idemRes1.data.razorpayOrderId);
+        assert.equal(sdkCalls.length, 2);
+
+        const idemChangedRes = await requestJson('POST', '/api/payments/create-order', {
+            token,
+            body: {
+                items: [{ productId: 1, quantity: 2 }],
+                shippingAddress: validShippingAddress,
+                idempotencyKey: 'idem-key-test-1'
+            }
+        });
+        assert.equal(idemChangedRes.status, 409);
+        assert.equal(idemChangedRes.data.code, 'IDEMPOTENCY_KEY_CONFLICT');
+        assert.equal(sdkCalls.length, 2);
     });
 
     it('verifies HMAC signature, creates paid order once, deducts stock once, and rejects invalid/wrong-user/wrong-order/duplicate verification', async () => {
@@ -585,5 +663,55 @@ describe('Razorpay Payment Gateway API (TEST MODE ONLY)', () => {
         assert.equal(verifyFailedRes.data.code, 'PAYMENT_FAILED');
         assert.equal(await Order.countDocuments({ gatewayOrderId: create2.data.razorpayOrderId }), 0);
         assert.equal((await Product.findOne({ productId: 1 })).stock, 23);
+
+        // 4. payment.captured webhook with mismatched amount is rejected cleanly
+        const create3 = await requestJson('POST', '/api/payments/create-order', {
+            token,
+            body: {
+                items: [{ productId: 1, quantity: 1 }],
+                shippingAddress: validShippingAddress
+            }
+        });
+        assert.equal(create3.status, 201);
+
+        const mismatchBody = JSON.stringify({
+            event: 'payment.captured',
+            payload: {
+                payment: {
+                    entity: {
+                        id: 'pay_wh_mismatch_3',
+                        order_id: create3.data.razorpayOrderId,
+                        amount: 100
+                    }
+                }
+            }
+        });
+        const whMismatch = await fetch(`${baseUrl}/api/payments/webhook`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-razorpay-signature': signWebhookBody(Buffer.from(mismatchBody, 'utf8')),
+                'x-razorpay-event-id': 'evt_mismatch_3'
+            },
+            body: mismatchBody
+        });
+        assert.equal(whMismatch.status, 400);
+        const whMismatchData = await whMismatch.json();
+        assert.equal(whMismatchData.code, 'PAYMENT_AMOUNT_MISMATCH');
+        assert.equal(await Order.countDocuments({ gatewayOrderId: create3.data.razorpayOrderId }), 0);
+
+        // 5. Missing webhook secret returns 503 WEBHOOK_NOT_CONFIGURED
+        process.env.RAZORPAY_WEBHOOK_SECRET = '';
+        const whUnconfigured = await fetch(`${baseUrl}/api/payments/webhook`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-razorpay-signature': 'any-sig'
+            },
+            body: mismatchBody
+        });
+        assert.equal(whUnconfigured.status, 503);
+        const whUnconfiguredData = await whUnconfigured.json();
+        assert.equal(whUnconfiguredData.code, 'WEBHOOK_NOT_CONFIGURED');
     });
 });

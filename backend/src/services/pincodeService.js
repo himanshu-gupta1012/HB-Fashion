@@ -1,60 +1,97 @@
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
-const PINCODE_API_BASE_URL = 'https://api.postalpincode.in/pincode';
+const PRIMARY_PINCODE_API_BASE_URL = 'https://aniket-thapa.github.io/india-pincode-api/pincodes';
+const FALLBACK_PINCODE_API_BASE_URL =
+    'https://cdn.jsdelivr.net/gh/aniket-thapa/india-pincode-api@main/pincodes';
 const DEFAULT_TIMEOUT_MS = 5000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1000;
 
 const pincodeCache = new Map();
 
-const CITY_DISTRICT_ALIASES = new Map([
-    ['bengaluru', ['bangalore', 'bangalore urban', 'bangalore rural']],
-    ['bangalore urban', ['bangalore', 'bengaluru']],
-    ['bangalore rural', ['bangalore', 'bengaluru']],
-    ['mumbai', ['mumbai city', 'mumbai suburban']],
-    ['mumbai city', ['mumbai']],
-    ['mumbai suburban', ['mumbai']],
-    ['raigad', ['raigarh mh', 'raigarh']],
-    ['gurugram', ['gurgaon']],
-    ['gurgaon', ['gurugram']],
-    ['prayagraj', ['allahabad']],
-    ['allahabad', ['prayagraj']],
-    ['varanasi', ['banaras', 'benares']],
-    ['thiruvananthapuram', ['trivandrum']],
-    ['kochi', ['cochin', 'ernakulam']],
-    ['ernakulam', ['kochi']],
-    ['mysuru', ['mysore']],
-    ['vadodara', ['baroda']],
-    ['visakhapatnam', ['vizag']],
-    ['puducherry', ['pondicherry']],
-    ['delhi', ['central delhi', 'east delhi', 'new delhi', 'north delhi', 'north east delhi', 'north west delhi', 'shahdara', 'south delhi', 'south east delhi', 'south west delhi', 'west delhi']],
-    ['chhatrapati sambhajinagar', ['aurangabad']],
-    ['dharashiv', ['osmanabad']],
-    ['narmadapuram', ['hoshangabad']],
-    ['ayodhya', ['faizabad']],
-    ['kalaburagi', ['gulbarga']],
-    ['belagavi', ['belgaum']],
-    ['ballari', ['bellary']],
-    ['shivamogga', ['shimoga']],
-    ['tumakuru', ['tumkur']],
-    ['vijayapura', ['bijapur']],
-    ['mangaluru', ['mangalore']],
-    ['hubballi', ['hubli', 'dharwad']],
-    ['dharwad', ['hubli', 'hubballi']]
+const buildSymmetricAliasMap = (groups) => {
+    const map = new Map();
+    for (const group of groups) {
+        const cleanGroup = [...new Set(group.filter(Boolean))];
+        for (const term of cleanGroup) {
+            const existing = map.get(term) || new Set();
+            for (const peer of cleanGroup) {
+                if (peer !== term) {
+                    existing.add(peer);
+                }
+            }
+            map.set(term, existing);
+        }
+    }
+
+    const finalized = new Map();
+    for (const [key, peers] of map.entries()) {
+        finalized.set(key, [...peers]);
+    }
+    return finalized;
+};
+
+const CITY_DISTRICT_ALIASES = buildSymmetricAliasMap([
+    ['bengaluru', 'bangalore', 'bangalore urban', 'bangalore rural', 'bengaluru urban', 'bengaluru rural'],
+    ['mumbai', 'mumbai city', 'mumbai suburban'],
+    ['raigad', 'raigarh mh', 'raigarh'],
+    ['gurugram', 'gurgaon'],
+    ['prayagraj', 'allahabad'],
+    ['varanasi', 'banaras', 'benares'],
+    ['thiruvananthapuram', 'trivandrum'],
+    ['kochi', 'cochin', 'ernakulam'],
+    ['mysuru', 'mysore'],
+    ['vadodara', 'baroda'],
+    ['visakhapatnam', 'vizag'],
+    ['puducherry', 'pondicherry'],
+    [
+        'delhi',
+        'central delhi',
+        'east delhi',
+        'new delhi',
+        'north delhi',
+        'north east delhi',
+        'north west delhi',
+        'shahdara',
+        'south delhi',
+        'south east delhi',
+        'south west delhi',
+        'west delhi'
+    ],
+    ['chhatrapati sambhajinagar', 'aurangabad'],
+    ['dharashiv', 'osmanabad'],
+    ['narmadapuram', 'hoshangabad'],
+    ['ayodhya', 'faizabad'],
+    ['kalaburagi', 'gulbarga'],
+    ['belagavi', 'belgaum'],
+    ['ballari', 'bellary'],
+    ['shivamogga', 'shimoga'],
+    ['tumakuru', 'tumkur'],
+    ['vijayapura', 'bijapur'],
+    ['mangaluru', 'mangalore'],
+    ['hubballi', 'hubli', 'dharwad'],
+    ['ahmedabad', 'ahmadabad'],
+    ['south andaman', 'south andamans'],
+    ['sri potti sriramulu nellore', 'spsr nellore', 'nellore'],
+    ['hazaribag', 'hazaribagh'],
+    ['bandipore', 'bandipora'],
+    ['leh', 'leh ladakh'],
+    ['lakshadweep', 'lakshadweep district']
 ]);
 
-const STATE_ALIASES = new Map([
-    ['delhi', ['nct of delhi', 'national capital territory of delhi']],
-    ['nct of delhi', ['delhi']],
-    ['odisha', ['orissa']],
-    ['orissa', ['odisha']],
-    ['uttarakhand', ['uttaranchal']],
-    ['uttaranchal', ['uttarakhand']],
-    ['puducherry', ['pondicherry']],
-    ['pondicherry', ['puducherry']],
-    ['jammu kashmir', ['jammu and kashmir']],
-    ['jammu and kashmir', ['jammu kashmir']],
-    ['andaman and nicobar islands', ['andaman nicobar islands', 'andaman nicobar', 'andaman and nicobar']],
-    ['dadra and nagar haveli and daman and diu', ['dadra nagar haveli daman diu', 'daman and diu', 'dadra and nagar haveli']]
+const STATE_ALIASES = buildSymmetricAliasMap([
+    ['delhi', 'nct of delhi', 'national capital territory of delhi'],
+    ['odisha', 'orissa'],
+    ['uttarakhand', 'uttaranchal'],
+    ['puducherry', 'pondicherry'],
+    ['jammu kashmir', 'jammu and kashmir'],
+    ['andaman and nicobar islands', 'andaman nicobar islands', 'andaman nicobar', 'andaman and nicobar'],
+    [
+        'dadra and nagar haveli and daman and diu',
+        'the dadra and nagar haveli and daman and diu',
+        'dadra nagar haveli daman diu',
+        'daman and diu',
+        'dadra and nagar haveli'
+    ]
 ]);
 
 export const clearPincodeCache = () => {
@@ -64,6 +101,8 @@ export const clearPincodeCache = () => {
 const normalizePlaceName = (value) => {
     if (typeof value !== 'string') return '';
     return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9\s]/g, ' ')
@@ -136,6 +175,142 @@ const setCachedDirectoryRecord = (pincode, record) => {
     });
 };
 
+const resolveApiBaseUrls = (options = {}) => {
+    if (typeof options.baseUrl === 'string' && options.baseUrl.trim()) {
+        return [options.baseUrl.trim().replace(/\/+$/, '')];
+    }
+
+    const envUrl = process.env.PINCODE_API_BASE_URL?.trim();
+    if (envUrl) {
+        return [envUrl.replace(/\/+$/, '')];
+    }
+
+    return [PRIMARY_PINCODE_API_BASE_URL, FALLBACK_PINCODE_API_BASE_URL];
+};
+
+const buildPincodeRequestUrl = (baseUrl, pincode) => {
+    const cleanBase = baseUrl.replace(/\/+$/, '');
+    if (cleanBase.endsWith('/pincode')) {
+        return `${cleanBase}/${pincode}`;
+    }
+    return `${cleanBase}/${pincode}.json`;
+};
+
+const normalizeDirectoryPayload = (data) => {
+    // Legacy array format: [{ Status, PostOffice: [{ State, District, Block }] }]
+    if (Array.isArray(data)) {
+        const apiRecord = data[0];
+        if (!apiRecord || typeof apiRecord.Status !== 'string') {
+            return null;
+        }
+
+        if (
+            apiRecord.Status === 'Success' &&
+            Array.isArray(apiRecord.PostOffice) &&
+            apiRecord.PostOffice.length > 0
+        ) {
+            return {
+                exists: true,
+                postOffices: apiRecord.PostOffice
+            };
+        }
+
+        if (apiRecord.Status === 'Error') {
+            return {
+                exists: false,
+                postOffices: []
+            };
+        }
+
+        return null;
+    }
+
+    // Standard India Pincode API object format: { state, district, offices: [...] }
+    if (!data || typeof data !== 'object') {
+        return null;
+    }
+
+    const topState = typeof data.state === 'string' ? data.state.trim() : '';
+    const topDistrict = typeof data.district === 'string' ? data.district.trim() : '';
+    const offices = Array.isArray(data.offices) ? data.offices : [];
+
+    const normalizedOffices = offices
+        .map((office) => {
+            const state =
+                typeof office?.stateName === 'string' && office.stateName.trim()
+                    ? office.stateName.trim()
+                    : topState;
+            const district =
+                typeof office?.districtName === 'string' && office.districtName.trim()
+                    ? office.districtName.trim()
+                    : topDistrict;
+
+            if (!state && !district) return null;
+            return {
+                State: state,
+                District: district,
+                Block: ''
+            };
+        })
+        .filter(Boolean);
+
+    if (normalizedOffices.length === 0 && topState && topDistrict) {
+        normalizedOffices.push({
+            State: topState,
+            District: topDistrict,
+            Block: ''
+        });
+    }
+
+    if (normalizedOffices.length === 0) {
+        return null;
+    }
+
+    return {
+        exists: true,
+        postOffices: normalizedOffices
+    };
+};
+
+const fetchFromSingleEndpoint = async (url, { timeoutMs, fetchImpl }) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        const response = await fetchImpl(url, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal
+        });
+
+        if (response.status === 404) {
+            return {
+                ok: true,
+                record: {
+                    exists: false,
+                    postOffices: []
+                }
+            };
+        }
+
+        if (!response.ok) {
+            return { ok: false };
+        }
+
+        const data = await response.json();
+        const record = normalizeDirectoryPayload(data);
+        if (!record) {
+            return { ok: false };
+        }
+
+        return { ok: true, record };
+    } catch {
+        return { ok: false };
+    } finally {
+        clearTimeout(timeoutId);
+    }
+};
+
 const fetchDirectoryRecord = async (pincode, options = {}) => {
     const cached = getCachedDirectoryRecord(pincode);
     if (cached) {
@@ -144,56 +319,19 @@ const fetchDirectoryRecord = async (pincode, options = {}) => {
 
     const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_TIMEOUT_MS;
     const fetchImpl = options.fetchImpl || globalThis.fetch;
+    const baseUrls = resolveApiBaseUrls(options);
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    for (const baseUrl of baseUrls) {
+        const requestUrl = buildPincodeRequestUrl(baseUrl, pincode);
+        const result = await fetchFromSingleEndpoint(requestUrl, { timeoutMs, fetchImpl });
 
-    try {
-        const response = await fetchImpl(`${PINCODE_API_BASE_URL}/${pincode}`, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: controller.signal
-        });
-
-        if (!response.ok) {
-            return { ok: false };
+        if (result.ok) {
+            setCachedDirectoryRecord(pincode, result.record);
+            return result;
         }
-
-        const data = await response.json();
-        const apiRecord = Array.isArray(data) ? data[0] : null;
-
-        if (!apiRecord || typeof apiRecord.Status !== 'string') {
-            return { ok: false };
-        }
-
-        if (
-            apiRecord.Status === 'Success' &&
-            Array.isArray(apiRecord.PostOffice) &&
-            apiRecord.PostOffice.length > 0
-        ) {
-            const directoryRecord = {
-                exists: true,
-                postOffices: apiRecord.PostOffice
-            };
-            setCachedDirectoryRecord(pincode, directoryRecord);
-            return { ok: true, record: directoryRecord };
-        }
-
-        if (apiRecord.Status === 'Error') {
-            const directoryRecord = {
-                exists: false,
-                postOffices: []
-            };
-            setCachedDirectoryRecord(pincode, directoryRecord);
-            return { ok: true, record: directoryRecord };
-        }
-
-        return { ok: false };
-    } catch {
-        return { ok: false };
-    } finally {
-        clearTimeout(timeoutId);
     }
+
+    return { ok: false };
 };
 
 /**
